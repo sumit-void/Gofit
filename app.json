@@ -1,25 +1,57 @@
 {
   "expo": {
-    "name": "gofit-temp",
-    "slug": "gofit-temp",
+    "name": "GoFit",
+    "slug": "gofit",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "scheme": "gofit",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#09090B"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gofit.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "GoFit needs your location to track runs and calculate distance.",
+        "NSCameraUsageDescription": "GoFit needs camera access to scan food barcodes."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#09090B"
       },
-      "predictiveBackGestureEnabled": false
+      "package": "com.gofit.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA"
+      ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "GoFit needs your location to track runs."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "GoFit needs camera access to scan food barcodes."
+        }
+      ]
+    ]
   }
 }
