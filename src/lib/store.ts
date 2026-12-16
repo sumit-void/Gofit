@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Workout, WorkoutTemplate, RunSession, MealEntry, FoodItem,
   BodyMeasurement, UserProfile, PersonalRecord, Achievement, DayStreak,
-  MealType, WorkoutExercise, WorkoutSet,
+  MealType, WorkoutExercise, WorkoutSet, RunType, RoutePoint, RunSplit,
 } from './types';
 import { format } from 'date-fns';
 
@@ -56,8 +56,8 @@ interface AppState {
   saveTemplate: (template: WorkoutTemplate) => void;
   deleteTemplate: (id: string) => void;
 
-  startRun: () => void;
-  updateRunPosition: (lat: number, lng: number) => void;
+  startRun: (runType?: RunType) => void;
+  updateRunPosition: (lat: number, lng: number, altitude?: number, speed?: number) => void;
   pauseRun: () => void;
   resumeRun: () => void;
   completeRun: () => void;
@@ -286,7 +286,7 @@ export const useStore = create<AppState>((set, get) => ({
     get().saveData();
   },
 
-  startRun: () => {
+  startRun: (runType = 'easy') => {
     set({
       activeRun: {
         id: generateId(),
@@ -294,46 +294,129 @@ export const useStore = create<AppState>((set, get) => ({
         startTime: new Date().toISOString(),
         distance: 0,
         duration: 0,
+        activeDuration: 0,
         avgPace: 0,
         avgSpeed: 0,
+        maxSpeed: 0,
+        currentSpeed: 0,
+        currentPace: 0,
         calories: 0,
         route: [],
         splits: [],
         status: 'active',
+        runType: runType as RunType,
+        elevationGain: 0,
+        pausedTime: 0,
       },
     });
   },
 
-  updateRunPosition: (lat, lng) => {
+  updateRunPosition: (lat, lng, altitude, speed) => {
     set((s) => {
       if (!s.activeRun || s.activeRun.status !== 'active') return s;
-      const route = [...s.activeRun.route, { latitude: lat, longitude: lng, timestamp: Date.now() }];
+      const now = Date.now();
+      const point: RoutePoint = { latitude: lat, longitude: lng, timestamp: now, altitude, speed };
+      const route = [...s.activeRun.route, point];
       let distance = s.activeRun.distance;
+      let elevationGain = s.activeRun.elevationGain;
+
       if (route.length >= 2) {
         const prev = route[route.length - 2];
-        distance += haversine(prev.latitude, prev.longitude, lat, lng);
+        const segDist = haversine(prev.latitude, prev.longitude, lat, lng);
+        if (segDist < 0.5) {
+          distance += segDist;
+        }
+        if (altitude !== undefined && prev.altitude !== undefined && altitude > prev.altitude) {
+          elevationGain += altitude - prev.altitude;
+        }
       }
-      const elapsed = (Date.now() - new Date(s.activeRun.startTime).getTime()) / 1000;
-      const avgPace = distance > 0 ? elapsed / 60 / distance : 0;
-      const avgSpeed = elapsed > 0 ? (distance / elapsed) * 3600 : 0;
+
+      const totalElapsed = (now - new Date(s.activeRun.startTime).getTime()) / 1000;
+      const activeDuration = totalElapsed - s.activeRun.pausedTime;
+      const avgPace = distance > 0 ? activeDuration / 60 / distance : 0;
+      const avgSpeed = activeDuration > 0 ? (distance / activeDuration) * 3600 : 0;
+
+      let currentSpeed = 0;
+      let currentPace = 0;
+      if (route.length >= 3) {
+        const recentPoints = route.slice(-5);
+        let recentDist = 0;
+        for (let i = 1; i < recentPoints.length; i++) {
+          recentDist += haversine(
+            recentPoints[i - 1].latitude, recentPoints[i - 1].longitude,
+            recentPoints[i].latitude, recentPoints[i].longitude
+          );
+        }
+        const recentTime = (recentPoints[recentPoints.length - 1].timestamp - recentPoints[0].timestamp) / 1000;
+        if (recentTime > 0 && recentDist > 0) {
+          currentSpeed = (recentDist / recentTime) * 3600;
+          currentPace = recentTime / 60 / recentDist;
+        }
+      }
+
+      const maxSpeed = Math.max(s.activeRun.maxSpeed, currentSpeed);
       const weight = s.profile.currentWeight || 70;
       const calories = Math.round(distance * weight * 1.036);
+
+      const splits = [...s.activeRun.splits];
+      const currentKm = Math.floor(distance);
+      const lastSplitKm = splits.length;
+      if (currentKm > lastSplitKm && lastSplitKm < currentKm) {
+        const splitDuration = activeDuration - splits.reduce((sum, sp) => sum + sp.duration, 0);
+        splits.push({
+          km: currentKm,
+          pace: splitDuration / 60,
+          duration: splitDuration,
+          elevation: elevationGain,
+        });
+      }
+
       return {
-        activeRun: { ...s.activeRun, route, distance, duration: elapsed, avgPace, avgSpeed, calories },
+        activeRun: {
+          ...s.activeRun, route, distance, duration: totalElapsed,
+          activeDuration, avgPace, avgSpeed, maxSpeed, currentSpeed,
+          currentPace, calories, elevationGain, splits,
+        },
       };
     });
   },
 
-  pauseRun: () => set((s) => s.activeRun ? { activeRun: { ...s.activeRun, status: 'paused' } } : s),
-  resumeRun: () => set((s) => s.activeRun ? { activeRun: { ...s.activeRun, status: 'active' } } : s),
+  pauseRun: () => set((s) => {
+    if (!s.activeRun) return s;
+    return { activeRun: { ...s.activeRun, status: 'paused', lastPausedAt: Date.now() } };
+  }),
+
+  resumeRun: () => set((s) => {
+    if (!s.activeRun || !s.activeRun.lastPausedAt) return s;
+    const additionalPause = (Date.now() - s.activeRun.lastPausedAt) / 1000;
+    return {
+      activeRun: {
+        ...s.activeRun,
+        status: 'active',
+        pausedTime: s.activeRun.pausedTime + additionalPause,
+        lastPausedAt: undefined,
+      },
+    };
+  }),
 
   completeRun: () => {
     const { activeRun } = get();
     if (!activeRun) return;
+    let pausedTime = activeRun.pausedTime;
+    if (activeRun.lastPausedAt) {
+      pausedTime += (Date.now() - activeRun.lastPausedAt) / 1000;
+    }
+    const totalElapsed = (Date.now() - new Date(activeRun.startTime).getTime()) / 1000;
+    const activeDuration = totalElapsed - pausedTime;
     const completed: RunSession = {
       ...activeRun,
       status: 'completed',
       endTime: new Date().toISOString(),
+      duration: totalElapsed,
+      activeDuration,
+      pausedTime,
+      avgPace: activeRun.distance > 0 ? activeDuration / 60 / activeRun.distance : 0,
+      avgSpeed: activeDuration > 0 ? (activeRun.distance / activeDuration) * 3600 : 0,
     };
     set((s) => ({
       runs: [completed, ...s.runs],

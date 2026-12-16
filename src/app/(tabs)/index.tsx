@@ -41,14 +41,13 @@ export default function Dashboard() {
     return d >= weekAgo;
   }).length;
 
-  const totalRunDistance = runs
-    .filter((r) => {
-      const d = new Date(r.date);
-      const now = new Date();
-      const weekAgo = new Date(now.getTime() - 7 * 86400000);
-      return d >= weekAgo;
-    })
-    .reduce((sum, r) => sum + r.distance, 0);
+  const thisWeekRunsList = runs.filter((r) => {
+    const d = new Date(r.date);
+    const now = new Date();
+    const weekAgo = new Date(now.getTime() - 7 * 86400000);
+    return d >= weekAgo;
+  });
+  const totalRunDistance = thisWeekRunsList.reduce((sum, r) => sum + r.distance, 0);
 
   const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 

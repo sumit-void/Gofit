@@ -62,6 +62,23 @@ export interface WorkoutTemplate {
   lastUsed?: string;
 }
 
+export type RunType = 'easy' | 'tempo' | 'interval' | 'long' | 'race' | 'fartlek';
+
+export interface RunSplit {
+  km: number;
+  pace: number;
+  duration: number;
+  elevation?: number;
+}
+
+export interface RoutePoint {
+  latitude: number;
+  longitude: number;
+  timestamp: number;
+  altitude?: number;
+  speed?: number;
+}
+
 export interface RunSession {
   id: string;
   date: string;
@@ -69,14 +86,20 @@ export interface RunSession {
   endTime?: string;
   distance: number;
   duration: number;
+  activeDuration: number;
   avgPace: number;
   avgSpeed: number;
+  maxSpeed: number;
   calories: number;
-  route: { latitude: number; longitude: number; timestamp: number }[];
-  splits: { km: number; pace: number; elevation?: number }[];
+  route: RoutePoint[];
+  splits: RunSplit[];
   status: 'active' | 'paused' | 'completed';
-  elevationGain?: number;
-  maxSpeed?: number;
+  runType: RunType;
+  elevationGain: number;
+  pausedTime: number;
+  lastPausedAt?: number;
+  currentSpeed: number;
+  currentPace: number;
 }
 
 export interface FoodItem {
