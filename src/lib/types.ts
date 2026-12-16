@@ -62,6 +62,9 @@ export interface WorkoutTemplate {
   lastUsed?: string;
 }
 
+// --- Strava-like Activity Types ---
+export type ActivityType = 'run' | 'walk' | 'hike' | 'bike';
+
 export type RunType = 'easy' | 'tempo' | 'interval' | 'long' | 'race' | 'fartlek';
 
 export interface RunSplit {
@@ -69,6 +72,7 @@ export interface RunSplit {
   pace: number;
   duration: number;
   elevation?: number;
+  avgCadence?: number;
 }
 
 export interface RoutePoint {
@@ -77,8 +81,76 @@ export interface RoutePoint {
   timestamp: number;
   altitude?: number;
   speed?: number;
+  cadence?: number;
 }
 
+// --- Shoe / Gear Tracking ---
+export interface Shoe {
+  id: string;
+  name: string;
+  brand: string;
+  totalDistance: number;
+  totalRuns: number;
+  addedDate: string;
+  retiredDate?: string;
+  isDefault: boolean;
+  maxDistance: number;
+}
+
+// --- Running PRs ---
+export type PRDistance = '1km' | '5km' | '10km' | 'half' | 'marathon' | 'longest';
+
+export interface RunningPR {
+  distance: PRDistance;
+  distanceKm: number;
+  time: number;
+  pace: number;
+  date: string;
+  runId: string;
+}
+
+// --- Weekly Goals ---
+export interface RunGoal {
+  id: string;
+  type: 'weekly' | 'monthly';
+  metric: 'distance' | 'time' | 'count';
+  target: number;
+  isActive: boolean;
+}
+
+// --- Interval Workouts ---
+export type IntervalStepType = 'warmup' | 'run' | 'recover' | 'cooldown';
+
+export interface IntervalStep {
+  type: IntervalStepType;
+  durationSeconds?: number;
+  distanceMeters?: number;
+  label: string;
+}
+
+export interface IntervalWorkout {
+  id: string;
+  name: string;
+  steps: IntervalStep[];
+  repeats: number;
+  totalDuration?: number;
+}
+
+// --- Achievements ---
+export type AchievementCategory = 'distance' | 'speed' | 'consistency' | 'milestone';
+
+export interface RunAchievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  category: AchievementCategory;
+  unlockedAt?: string;
+  progress: number;
+  target: number;
+}
+
+// --- Run Session ---
 export interface RunSession {
   id: string;
   date: string;
@@ -95,11 +167,38 @@ export interface RunSession {
   splits: RunSplit[];
   status: 'active' | 'paused' | 'completed';
   runType: RunType;
+  activityType: ActivityType;
   elevationGain: number;
+  elevationLoss: number;
   pausedTime: number;
   lastPausedAt?: number;
   currentSpeed: number;
   currentPace: number;
+  shoeId?: string;
+  perceivedEffort?: number;
+  avgCadence?: number;
+  maxCadence?: number;
+  notes?: string;
+  isAutoPaused?: boolean;
+  effortScore?: number;
+  intervalWorkoutId?: string;
+  currentIntervalStep?: number;
+  intervalStepElapsed?: number;
+}
+
+// --- Settings ---
+export interface RunSettings {
+  autoPause: boolean;
+  autoPauseSpeed: number;
+  audioCues: boolean;
+  audioCueInterval: 'km' | 'mile' | 'off';
+  hapticFeedback: boolean;
+  countdownSeconds: number;
+  defaultActivityType: ActivityType;
+  defaultRunType: RunType;
+  showCadence: boolean;
+  showElevation: boolean;
+  voiceCoach: boolean;
 }
 
 export interface FoodItem {

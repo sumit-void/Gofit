@@ -5,3 +5,5 @@ export { MacroBar } from './MacroBar';
 export { StatCard } from './StatCard';
 export { SearchBar } from './SearchBar';
 export { RouteMap } from './RouteMap';
+export { ElevationChart } from './ElevationChart';
+export { PaceChart } from './PaceChart';
