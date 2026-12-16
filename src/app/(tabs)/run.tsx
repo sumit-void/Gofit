@@ -507,8 +507,8 @@ function GoalsTab() {
 
       {/* Add Goal Modal */}
       <Modal visible={showAdd} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>New Goal</Text>
               <Pressable onPress={() => setShowAdd(false)}>
@@ -562,8 +562,8 @@ function GoalsTab() {
             >
               <Text style={styles.saveGoalText}>Save Goal</Text>
             </Pressable>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </ScrollView>
   );
@@ -651,42 +651,44 @@ function GearTab() {
 
       {/* Add Shoe Modal */}
       <Modal visible={showAdd} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Shoe</Text>
               <Pressable onPress={() => setShowAdd(false)}>
                 <Ionicons name="close" size={24} color={colors.text.primary} />
               </Pressable>
             </View>
-            <Text style={styles.settingLabel}>Shoe Name</Text>
-            <TextInput style={styles.textInput} value={name} onChangeText={setName}
-              placeholder="Nike Pegasus 40" placeholderTextColor={colors.text.muted} />
-            <Text style={styles.settingLabel}>Brand</Text>
-            <TextInput style={styles.textInput} value={brand} onChangeText={setBrand}
-              placeholder="Nike" placeholderTextColor={colors.text.muted} />
-            <Text style={styles.settingLabel}>Max Distance (km)</Text>
-            <TextInput style={styles.textInput} value={maxDist} onChangeText={setMaxDist}
-              keyboardType="numeric" placeholderTextColor={colors.text.muted} />
-            <View style={styles.switchRow}>
-              <Text style={styles.settingLabel}>Set as Default</Text>
-              <Switch value={isDefault} onValueChange={setIsDefault}
-                trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }}
-                thumbColor="#fff" />
-            </View>
-            <Pressable
-              onPress={() => {
-                if (!name.trim()) return;
-                addShoe({ name, brand, maxDistance: parseInt(maxDist) || 800, isDefault });
-                setShowAdd(false);
-                setName(''); setBrand('');
-              }}
-              style={styles.saveGoalBtn}
-            >
-              <Text style={styles.saveGoalText}>Add Shoe</Text>
-            </Pressable>
-          </View>
-        </View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.settingLabel}>Shoe Name</Text>
+              <TextInput style={styles.textInput} value={name} onChangeText={setName}
+                placeholder="Nike Pegasus 40" placeholderTextColor={colors.text.muted} />
+              <Text style={styles.settingLabel}>Brand</Text>
+              <TextInput style={styles.textInput} value={brand} onChangeText={setBrand}
+                placeholder="Nike" placeholderTextColor={colors.text.muted} />
+              <Text style={styles.settingLabel}>Max Distance (km)</Text>
+              <TextInput style={styles.textInput} value={maxDist} onChangeText={setMaxDist}
+                keyboardType="numeric" placeholderTextColor={colors.text.muted} />
+              <View style={styles.switchRow}>
+                <Text style={styles.settingLabel}>Set as Default</Text>
+                <Switch value={isDefault} onValueChange={setIsDefault}
+                  trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }}
+                  thumbColor="#fff" />
+              </View>
+              <Pressable
+                onPress={() => {
+                  if (!name.trim()) return;
+                  addShoe({ name, brand, maxDistance: parseInt(maxDist) || 800, isDefault });
+                  setShowAdd(false);
+                  setName(''); setBrand('');
+                }}
+                style={styles.saveGoalBtn}
+              >
+                <Text style={styles.saveGoalText}>Add Shoe</Text>
+              </Pressable>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
       </Modal>
     </ScrollView>
   );
@@ -1333,7 +1335,7 @@ const styles = StyleSheet.create({
   },
 
   // Sub-nav
-  subNav: { paddingTop: 56, backgroundColor: colors.bg.secondary, borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
+  subNav: { paddingTop: 56, backgroundColor: colors.bg.secondary, borderBottomWidth: 1, borderBottomColor: colors.border.subtle, zIndex: 10 },
   subNavInner: { paddingHorizontal: spacing.md, gap: spacing.xs },
   subNavTab: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -1425,8 +1427,8 @@ const styles = StyleSheet.create({
   calDayLabel: { flex: 1, textAlign: 'center', fontSize: 9, color: colors.text.muted },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calCell: {
-    width: `${100 / 7}%`, aspectRatio: 1,
-    backgroundColor: colors.bg.elevated, borderRadius: 3, margin: 1,
+    width: `${100 / 7 - 1}%`, height: 20,
+    backgroundColor: colors.bg.elevated, borderRadius: 3, margin: '0.5%',
   },
   calCellToday: { borderWidth: 1, borderColor: colors.brand.blue },
   calLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: spacing.sm, gap: 3 },

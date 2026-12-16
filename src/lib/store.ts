@@ -29,11 +29,11 @@ const PR_DISTANCES: { key: PRDistance; km: number; label: string }[] = [
 ];
 
 const DEFAULT_RUN_SETTINGS: RunSettings = {
-  autoPause: true,
+  autoPause: false,
   autoPauseSpeed: 1.0,
-  audioCues: true,
+  audioCues: false,
   audioCueInterval: 'km',
-  hapticFeedback: true,
+  hapticFeedback: false,
   countdownSeconds: 3,
   defaultActivityType: 'run',
   defaultRunType: 'easy',
