@@ -216,6 +216,7 @@ export interface FoodItem {
   sugar?: number;
   sodium?: number;
   isCustom?: boolean;
+  category?: string;
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';

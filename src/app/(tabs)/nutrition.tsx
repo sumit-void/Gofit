@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { Card, ProgressRing, MacroBar, SearchBar } from '../../components/ui';
-import { commonFoods, searchFoodsLocal } from '../../data/foods';
+import { commonFoods, searchFoodsLocal, getFoodsByCategory, FOOD_CATEGORIES } from '../../data/foods';
 import { searchUSDA } from '../../lib/api/food';
 import { FoodItem, MealType, MealEntry } from '../../lib/types';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
@@ -167,6 +167,7 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
   const [searching, setSearching] = useState(false);
   const [tab, setTab] = useState<'local' | 'search'>('local');
   const [servings, setServings] = useState<Record<string, string>>({});
+  const [category, setCategory] = useState<string>('All');
 
   const handleSearch = async () => {
     if (!query.trim()) return;
@@ -181,7 +182,19 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
     }
   };
 
-  const localResults = query ? searchFoodsLocal(query) : commonFoods.slice(0, 20);
+  const getLocalResults = () => {
+    let foods = category === 'All' ? commonFoods : getFoodsByCategory(category);
+    if (query) {
+      const q = query.toLowerCase();
+      foods = foods.filter(
+        (f) => f.name.toLowerCase().includes(q) ||
+               (f.brand && f.brand.toLowerCase().includes(q))
+      );
+    }
+    return foods;
+  };
+
+  const localResults = getLocalResults();
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -198,8 +211,8 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
 
           <SearchBar
             value={query}
-            onChangeText={(t) => { setQuery(t); if (tab === 'local') setResults(searchFoodsLocal(t)); }}
-            placeholder="Search foods..."
+            onChangeText={(t) => { setQuery(t); }}
+            placeholder="Search foods... (e.g. dal, biryani, paneer)"
             onSubmit={handleSearch}
           />
 
@@ -218,6 +231,34 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
             </Pressable>
           </View>
 
+          {tab === 'local' && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, flexShrink: 0, height: 36 }}
+              contentContainerStyle={styles.categoryRow}
+            >
+              {FOOD_CATEGORIES.map((cat) => {
+                const isActive = category === cat;
+                const count = cat === 'All' ? commonFoods.length : getFoodsByCategory(cat).length;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setCategory(cat)}
+                    style={[styles.categoryChip, isActive && styles.categoryChipActive]}
+                  >
+                    <Text style={[styles.categoryText, isActive && styles.categoryTextActive]}>
+                      {cat}
+                    </Text>
+                    <Text style={[styles.categoryCount, isActive && styles.categoryCountActive]}>
+                      {count}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
           <ScrollView style={styles.foodList}>
             {(tab === 'local' ? localResults : results).map((food) => (
               <Pressable
@@ -227,7 +268,12 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
               >
                 <View style={styles.foodInfo}>
                   <Text style={styles.foodName}>{food.name}</Text>
-                  {food.brand && <Text style={styles.foodBrand}>{food.brand}</Text>}
+                  <View style={styles.foodMetaRow}>
+                    {food.category && (
+                      <Text style={styles.foodCategory}>{food.category}</Text>
+                    )}
+                    {food.brand && <Text style={styles.foodBrand}>{food.brand}</Text>}
+                  </View>
                   <Text style={styles.foodNutrients}>
                     {food.calories} kcal &middot; P:{food.protein}g C:{food.carbs}g F:{food.fat}g
                     <Text style={styles.foodServing}> per {food.servingSize}{food.servingUnit}</Text>
@@ -245,6 +291,9 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
                 </View>
               </Pressable>
             ))}
+            {tab === 'local' && localResults.length === 0 && (
+              <Text style={styles.emptyText}>No foods found. Try a different search or category.</Text>
+            )}
             {tab === 'search' && results.length === 0 && !searching && query && (
               <Text style={styles.emptyText}>No results. Try a different search term.</Text>
             )}
@@ -431,7 +480,7 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.accent.greenBg },
   tabText: { fontSize: fontSize.sm, color: colors.text.muted },
   tabTextActive: { color: colors.accent.green, fontWeight: fontWeight.semibold },
-  foodList: { marginTop: spacing.sm },
+  foodList: { marginTop: spacing.sm, flex: 1 },
   foodItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -442,9 +491,39 @@ const styles = StyleSheet.create({
   },
   foodInfo: { flex: 1, marginRight: spacing.sm },
   foodName: { fontSize: fontSize.md, color: colors.text.primary, fontWeight: fontWeight.medium },
+  foodMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
+  foodCategory: {
+    fontSize: 10,
+    color: colors.brand.blue,
+    backgroundColor: colors.brand.blueBg,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
   foodBrand: { fontSize: fontSize.xs, color: colors.text.muted },
   foodNutrients: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: 2 },
   foodServing: { color: colors.text.muted },
+  categoryRow: { paddingHorizontal: 0, gap: spacing.xs, paddingBottom: spacing.sm },
+  categoryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.bg.card,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    gap: 4,
+  },
+  categoryChipActive: {
+    backgroundColor: colors.brand.blueBg,
+    borderColor: colors.brand.blue,
+  },
+  categoryText: { fontSize: fontSize.xs, color: colors.text.muted },
+  categoryTextActive: { color: colors.brand.blue, fontWeight: fontWeight.semibold },
+  categoryCount: { fontSize: 10, color: colors.text.muted },
+  categoryCountActive: { color: colors.brand.blue },
   servingInput: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   servingField: {
     width: 40,
