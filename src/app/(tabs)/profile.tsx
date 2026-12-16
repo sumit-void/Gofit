@@ -23,6 +23,9 @@ export default function ProfileScreen() {
   const [showWeightLog, setShowWeightLog] = useState(false);
   const [showCalcModal, setShowCalcModal] = useState<'bmi' | 'bmr' | '1rm' | null>(null);
   const [showTargets, setShowTargets] = useState(false);
+  const [showMeasurements, setShowMeasurements] = useState(false);
+
+  const latestMeasurement = measurements.length > 0 ? measurements[0] : null;
 
   const bmi = profile.currentWeight && profile.height
     ? calcBMI(profile.currentWeight, profile.height)
@@ -128,6 +131,7 @@ export default function ProfileScreen() {
           { label: 'BMR/TDEE', icon: 'calculator' as const, action: () => setShowCalcModal('bmr') },
           { label: '1RM Calc', icon: 'barbell' as const, action: () => setShowCalcModal('1rm') },
           { label: 'Log Weight', icon: 'scale' as const, action: () => setShowWeightLog(true) },
+          { label: 'Body Measure', icon: 'resize' as const, action: () => setShowMeasurements(true) },
           { label: 'Set Targets', icon: 'flag' as const, action: () => setShowTargets(true) },
         ].map((t) => (
           <Pressable
@@ -140,6 +144,34 @@ export default function ProfileScreen() {
           </Pressable>
         ))}
       </View>
+
+      {/* Body Measurements */}
+      {latestMeasurement && (latestMeasurement.chest || latestMeasurement.waist || latestMeasurement.hips || latestMeasurement.biceps || latestMeasurement.thighs || latestMeasurement.bodyFat) && (
+        <>
+          <Text style={styles.sectionTitle}>Body Measurements</Text>
+          <Card style={styles.measureCard}>
+            <View style={styles.measureGrid}>
+              {[
+                { label: 'Chest', value: latestMeasurement.chest, unit: 'cm', icon: 'body', color: colors.brand.blue },
+                { label: 'Waist', value: latestMeasurement.waist, unit: 'cm', icon: 'resize', color: '#8B5CF6' },
+                { label: 'Hips', value: latestMeasurement.hips, unit: 'cm', icon: 'ellipse', color: colors.accent.green },
+                { label: 'Biceps', value: latestMeasurement.biceps, unit: 'cm', icon: 'fitness', color: colors.status.warning },
+                { label: 'Thighs', value: latestMeasurement.thighs, unit: 'cm', icon: 'walk', color: '#06B6D4' },
+                { label: 'Body Fat', value: latestMeasurement.bodyFat, unit: '%', icon: 'analytics', color: colors.status.error },
+              ].filter(m => m.value).map((m) => (
+                <View key={m.label} style={styles.measureItem}>
+                  <View style={[styles.measureIconWrap, { backgroundColor: m.color + '20' }]}>
+                    <Ionicons name={m.icon as keyof typeof Ionicons.glyphMap} size={16} color={m.color} />
+                  </View>
+                  <Text style={styles.measureValue}>{m.value}{m.unit}</Text>
+                  <Text style={styles.measureLabel}>{m.label}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.measureDate}>Last updated: {latestMeasurement.date}</Text>
+          </Card>
+        </>
+      )}
 
       {/* Weight History */}
       {measurements.length > 0 && (
@@ -190,6 +222,9 @@ export default function ProfileScreen() {
 
       {/* Targets Modal */}
       <TargetsModal visible={showTargets} onClose={() => setShowTargets(false)} />
+
+      {/* Body Measurements Modal */}
+      <BodyMeasurementsModal visible={showMeasurements} onClose={() => setShowMeasurements(false)} />
     </ScrollView>
   );
 }
@@ -416,6 +451,79 @@ function TargetsModal({ visible, onClose }: { visible: boolean; onClose: () => v
   );
 }
 
+function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const addMeasurement = useStore((s) => s.addMeasurement);
+  const [chest, setChest] = useState('');
+  const [waist, setWaist] = useState('');
+  const [hips, setHips] = useState('');
+  const [biceps, setBiceps] = useState('');
+  const [thighs, setThighs] = useState('');
+  const [bodyFat, setBodyFat] = useState('');
+  const [weight, setWeight] = useState('');
+
+  const save = () => {
+    const m: Record<string, number | undefined> = {};
+    if (chest) m.chest = parseFloat(chest);
+    if (waist) m.waist = parseFloat(waist);
+    if (hips) m.hips = parseFloat(hips);
+    if (biceps) m.biceps = parseFloat(biceps);
+    if (thighs) m.thighs = parseFloat(thighs);
+    if (bodyFat) m.bodyFat = parseFloat(bodyFat);
+    if (weight) m.weight = parseFloat(weight);
+    if (Object.keys(m).length === 0) return;
+    addMeasurement({ date: new Date().toISOString().split('T')[0], ...m } as any);
+    setChest(''); setWaist(''); setHips(''); setBiceps(''); setThighs(''); setBodyFat(''); setWeight('');
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={styles.modalOverlay}>
+        <ScrollView style={styles.modalScroll}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Body Measurements</Text>
+              <Pressable onPress={onClose}>
+                <Ionicons name="close" size={24} color={colors.text.primary} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.measureHint}>Enter any measurements you want to track</Text>
+
+            <View style={styles.measureFormRow}>
+              <View style={styles.measureFormItem}>
+                <InputField label="Chest (cm)" value={chest} onChange={setChest} numeric />
+              </View>
+              <View style={styles.measureFormItem}>
+                <InputField label="Waist (cm)" value={waist} onChange={setWaist} numeric />
+              </View>
+            </View>
+            <View style={styles.measureFormRow}>
+              <View style={styles.measureFormItem}>
+                <InputField label="Hips (cm)" value={hips} onChange={setHips} numeric />
+              </View>
+              <View style={styles.measureFormItem}>
+                <InputField label="Biceps (cm)" value={biceps} onChange={setBiceps} numeric />
+              </View>
+            </View>
+            <View style={styles.measureFormRow}>
+              <View style={styles.measureFormItem}>
+                <InputField label="Thighs (cm)" value={thighs} onChange={setThighs} numeric />
+              </View>
+              <View style={styles.measureFormItem}>
+                <InputField label="Body Fat (%)" value={bodyFat} onChange={setBodyFat} numeric />
+              </View>
+            </View>
+            <InputField label="Weight (kg)" value={weight} onChange={setWeight} numeric />
+
+            <Button title="Save Measurements" onPress={save} fullWidth style={{ marginTop: spacing.lg }} />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
 function InputField({ label, value, onChange, numeric }: {
   label: string; value: string; onChange: (v: string) => void; numeric?: boolean;
 }) {
@@ -576,4 +684,24 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.accent.greenBg, borderColor: colors.accent.green },
   chipText: { fontSize: fontSize.sm, color: colors.text.muted },
   chipTextActive: { color: colors.accent.green },
+
+  // Body measurements
+  measureCard: { marginBottom: spacing.lg },
+  measureGrid: {
+    flexDirection: 'row', flexWrap: 'wrap',
+  },
+  measureItem: {
+    width: '33.33%', alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  measureIconWrap: {
+    width: 36, height: 36, borderRadius: 18,
+    alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs,
+  },
+  measureValue: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.primary },
+  measureLabel: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
+  measureDate: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginTop: spacing.sm },
+  measureHint: { fontSize: fontSize.sm, color: colors.text.muted, marginBottom: spacing.lg },
+  measureFormRow: { flexDirection: 'row', gap: spacing.md },
+  measureFormItem: { flex: 1 },
 });

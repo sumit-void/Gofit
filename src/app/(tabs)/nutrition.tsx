@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { Card, ProgressRing, MacroBar, SearchBar } from '../../components/ui';
@@ -26,13 +27,41 @@ export default function NutritionScreen() {
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const todayMeals = meals[todayStr] || [];
 
+  const addWater = useStore((s) => s.addWater);
+  const waterLog = useStore((s) => s.waterLog);
+  const waterEntries = useStore((s) => s.waterEntries);
+  const removeWaterEntry = useStore((s) => s.removeWaterEntry);
+
   const [addingMeal, setAddingMeal] = useState<MealType | null>(null);
   const [showManual, setShowManual] = useState(false);
+  const [showWaterModal, setShowWaterModal] = useState(false);
+  const [customWater, setCustomWater] = useState('');
 
   const totalCals = todayMeals.reduce((s, m) => s + m.foodItem.calories * m.servings, 0);
   const totalProtein = todayMeals.reduce((s, m) => s + m.foodItem.protein * m.servings, 0);
   const totalCarbs = todayMeals.reduce((s, m) => s + m.foodItem.carbs * m.servings, 0);
   const totalFat = todayMeals.reduce((s, m) => s + m.foodItem.fat * m.servings, 0);
+
+  const todayWater = waterLog[todayStr] || 0;
+  const todayWaterEntries = waterEntries[todayStr] || [];
+  const waterPct = profile.waterTarget > 0 ? Math.min(todayWater / profile.waterTarget, 1) : 0;
+
+  const remainingCals = Math.max(0, profile.calorieTarget - totalCals);
+  const remainingProtein = Math.max(0, profile.proteinTarget - totalProtein);
+  const remainingCarbs = Math.max(0, profile.carbTarget - totalCarbs);
+  const remainingFat = Math.max(0, profile.fatTarget - totalFat);
+
+  const mealSuggestions = useMemo(() => {
+    if (remainingCals <= 0) return [];
+    return commonFoods
+      .filter((f) => f.calories <= remainingCals && f.protein <= remainingProtein + 10 && f.carbs <= remainingCarbs + 20 && f.fat <= remainingFat + 10)
+      .sort((a, b) => {
+        const aScore = (a.protein / Math.max(1, remainingProtein)) * 3 + (a.calories / Math.max(1, remainingCals));
+        const bScore = (b.protein / Math.max(1, remainingProtein)) * 3 + (b.calories / Math.max(1, remainingCals));
+        return bScore - aScore;
+      })
+      .slice(0, 5);
+  }, [remainingCals, remainingProtein, remainingCarbs, remainingFat]);
 
   const handleAddFood = (food: FoodItem, mealType: MealType, servings: number = 1) => {
     addMealEntry({
@@ -130,6 +159,81 @@ export default function NutritionScreen() {
           </Card>
         );
       })}
+
+      {/* Water Tracking */}
+      <Card style={styles.waterCard}>
+        <Pressable onPress={() => setShowWaterModal(true)} style={styles.waterHeader}>
+          <View style={styles.waterLeft}>
+            <View style={styles.waterIconWrap}>
+              <Ionicons name="water" size={18} color={colors.brand.blue} />
+            </View>
+            <View>
+              <Text style={styles.waterTitle}>Water Intake</Text>
+              <Text style={styles.waterSub}>{(todayWater / 1000).toFixed(1)}L / {(profile.waterTarget / 1000).toFixed(1)}L</Text>
+            </View>
+          </View>
+          <Text style={styles.waterPct}>{Math.round(waterPct * 100)}%</Text>
+        </Pressable>
+        <View style={styles.waterTrack}>
+          <LinearGradient
+            colors={waterPct >= 1 ? [colors.accent.green, colors.accent.greenDark] : [colors.brand.blue, '#1D4ED8']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+            style={[styles.waterFill, { width: `${waterPct * 100}%` }]}
+          />
+        </View>
+        <View style={styles.waterBtnRow}>
+          {[150, 250, 500, 750].map((ml) => (
+            <Pressable key={ml} onPress={() => addWater(ml)} style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="water-outline" size={14} color={colors.brand.blue} />
+              <Text style={styles.waterQuickText}>{ml}ml</Text>
+            </Pressable>
+          ))}
+        </View>
+        {todayWaterEntries.length > 0 && (
+          <View style={styles.waterHistory}>
+            {todayWaterEntries.slice(-4).reverse().map((e) => (
+              <View key={e.id} style={styles.waterEntryRow}>
+                <Text style={styles.waterEntryTime}>{format(new Date(e.time), 'h:mm a')}</Text>
+                <Text style={styles.waterEntryAmt}>{e.amount}ml</Text>
+                <Pressable onPress={() => removeWaterEntry(todayStr, e.id)}>
+                  <Ionicons name="close-circle-outline" size={16} color={colors.text.muted} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
+      </Card>
+
+      {/* AI Meal Suggestions */}
+      {remainingCals > 100 && mealSuggestions.length > 0 && (
+        <Card style={styles.suggestCard}>
+          <View style={styles.suggestHeader}>
+            <View style={styles.suggestLeft}>
+              <Ionicons name="bulb" size={18} color={colors.status.warning} />
+              <Text style={styles.suggestTitle}>Suggested for You</Text>
+            </View>
+            <Text style={styles.suggestSub}>{remainingCals} kcal left</Text>
+          </View>
+          <Text style={styles.suggestHint}>
+            Need {Math.round(remainingProtein)}g protein, {Math.round(remainingCarbs)}g carbs, {Math.round(remainingFat)}g fat
+          </Text>
+          {mealSuggestions.map((food) => (
+            <Pressable
+              key={food.id}
+              onPress={() => handleAddFood(food, 'snack')}
+              style={({ pressed }) => [styles.suggestItem, pressed && { backgroundColor: colors.bg.elevated }]}
+            >
+              <View style={styles.suggestInfo}>
+                <Text style={styles.suggestName}>{food.name}</Text>
+                <Text style={styles.suggestMeta}>
+                  {food.calories} kcal · P:{food.protein}g C:{food.carbs}g F:{food.fat}g
+                </Text>
+              </View>
+              <Ionicons name="add-circle" size={22} color={colors.accent.green} />
+            </Pressable>
+          ))}
+        </Card>
+      )}
 
       <View style={{ height: 40 }} />
 
@@ -559,4 +663,44 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   saveBtnText: { color: colors.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md },
+
+  // Water Tracking
+  waterCard: { marginBottom: spacing.md, marginTop: spacing.md },
+  waterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+  waterLeft: { flexDirection: 'row', alignItems: 'center' },
+  waterIconWrap: {
+    width: 36, height: 36, borderRadius: radius.sm,
+    backgroundColor: colors.brand.blueBg, alignItems: 'center', justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  waterTitle: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
+  waterSub: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
+  waterPct: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.brand.blue },
+  waterTrack: { height: 8, backgroundColor: colors.bg.elevated, borderRadius: radius.full, overflow: 'hidden', marginBottom: spacing.md },
+  waterFill: { height: '100%', borderRadius: radius.full },
+  waterBtnRow: { flexDirection: 'row', gap: spacing.sm },
+  waterQuickBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.brand.blueBg, borderRadius: radius.sm, paddingVertical: 8, gap: 4,
+  },
+  waterQuickText: { color: colors.brand.blue, fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
+  waterHistory: { marginTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border.subtle, paddingTop: spacing.sm },
+  waterEntryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
+  waterEntryTime: { fontSize: fontSize.xs, color: colors.text.muted, flex: 1 },
+  waterEntryAmt: { fontSize: fontSize.sm, color: colors.brand.blue, fontWeight: fontWeight.medium, marginRight: spacing.sm },
+
+  // AI Meal Suggestions
+  suggestCard: { marginBottom: spacing.md },
+  suggestHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },
+  suggestLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  suggestTitle: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
+  suggestSub: { fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.accent.green },
+  suggestHint: { fontSize: fontSize.xs, color: colors.text.muted, marginBottom: spacing.md },
+  suggestItem: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border.subtle,
+  },
+  suggestInfo: { flex: 1, marginRight: spacing.sm },
+  suggestName: { fontSize: fontSize.sm, fontWeight: fontWeight.medium, color: colors.text.primary },
+  suggestMeta: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
 });

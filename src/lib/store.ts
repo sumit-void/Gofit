@@ -5,7 +5,7 @@ import {
   BodyMeasurement, UserProfile, PersonalRecord, Achievement, DayStreak,
   MealType, WorkoutExercise, WorkoutSet, RunType, RoutePoint, RunSplit,
   ActivityType, Shoe, RunningPR, PRDistance, RunGoal, RunSettings,
-  IntervalWorkout, RunAchievement,
+  IntervalWorkout, RunAchievement, Challenge, WaterEntry,
 } from './types';
 import { format } from 'date-fns';
 
@@ -90,6 +90,10 @@ interface AppState {
   runAchievements: RunAchievement[];
   intervalWorkouts: IntervalWorkout[];
 
+  // Challenges & Social
+  challenges: Challenge[];
+  waterEntries: Record<string, WaterEntry[]>;
+
   login: (mode: 'guest' | 'google' | 'email') => void;
   logout: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
@@ -138,6 +142,14 @@ interface AppState {
 
   addMeasurement: (measurement: Omit<BodyMeasurement, 'id'>) => void;
   deleteMeasurement: (id: string) => void;
+
+  // Water entries
+  addWaterEntry: (amount: number, date?: string) => void;
+  removeWaterEntry: (date: string, id: string) => void;
+
+  // Challenges
+  joinChallenge: (challenge: Omit<Challenge, 'id'>) => void;
+  updateChallengeProgress: () => void;
 
   setRestTimer: (seconds: number) => void;
   setRestTimerActive: (active: boolean) => void;
@@ -189,6 +201,8 @@ export const useStore = create<AppState>((set, get) => ({
   runSettings: DEFAULT_RUN_SETTINGS,
   runAchievements: DEFAULT_ACHIEVEMENTS,
   intervalWorkouts: [],
+  challenges: [],
+  waterEntries: {},
 
   login: (mode) => {
     set({ isLoggedIn: true, authMode: mode });
@@ -733,8 +747,10 @@ export const useStore = create<AppState>((set, get) => ({
 
   addWater: (ml, date) => {
     const d = date || today();
+    const entry: WaterEntry = { id: generateId(), amount: ml, time: new Date().toISOString(), date: d };
     set((s) => ({
       waterLog: { ...s.waterLog, [d]: (s.waterLog[d] || 0) + ml },
+      waterEntries: { ...s.waterEntries, [d]: [...(s.waterEntries[d] || []), entry] },
     }));
     get().saveData();
   },
@@ -763,6 +779,77 @@ export const useStore = create<AppState>((set, get) => ({
 
   deleteMeasurement: (id) => {
     set((s) => ({ measurements: s.measurements.filter((m) => m.id !== id) }));
+    get().saveData();
+  },
+
+  addWaterEntry: (amount, date) => {
+    const d = date || today();
+    const entry: WaterEntry = { id: generateId(), amount, time: new Date().toISOString(), date: d };
+    set((s) => ({
+      waterLog: { ...s.waterLog, [d]: (s.waterLog[d] || 0) + amount },
+      waterEntries: { ...s.waterEntries, [d]: [...(s.waterEntries[d] || []), entry] },
+    }));
+    get().saveData();
+  },
+
+  removeWaterEntry: (date, id) => {
+    set((s) => {
+      const entries = (s.waterEntries[date] || []);
+      const entry = entries.find((e) => e.id === id);
+      const remaining = entries.filter((e) => e.id !== id);
+      const reduction = entry ? entry.amount : 0;
+      return {
+        waterEntries: { ...s.waterEntries, [date]: remaining },
+        waterLog: { ...s.waterLog, [date]: Math.max(0, (s.waterLog[date] || 0) - reduction) },
+      };
+    });
+    get().saveData();
+  },
+
+  joinChallenge: (challenge) => {
+    set((s) => ({ challenges: [...s.challenges, { ...challenge, id: generateId() }] }));
+    get().saveData();
+  },
+
+  updateChallengeProgress: () => {
+    const { challenges, runs, workouts, waterLog, meals, streak } = get();
+    const todayStr = today();
+    const updated = challenges.map((c) => {
+      if (c.completed) return c;
+      let progress = 0;
+      const start = new Date(c.startDate);
+      const end = new Date(c.endDate);
+      const now = new Date();
+      if (now < start || now > end) return c;
+
+      const relevantRuns = runs.filter((r) => r.date >= c.startDate && r.date <= c.endDate);
+      const relevantWorkouts = workouts.filter((w) => w.date >= c.startDate && w.date <= c.endDate);
+
+      switch (c.type) {
+        case 'distance':
+          progress = relevantRuns.reduce((s, r) => s + r.distance, 0);
+          break;
+        case 'workouts':
+          progress = relevantWorkouts.length + relevantRuns.length;
+          break;
+        case 'calories': {
+          const days = Object.keys(meals).filter((d) => d >= c.startDate && d <= c.endDate);
+          progress = days.reduce((s, d) => s + (meals[d] || []).reduce((ms, m) => ms + m.foodItem.calories * m.servings, 0), 0);
+          break;
+        }
+        case 'water': {
+          const days = Object.keys(waterLog).filter((d) => d >= c.startDate && d <= c.endDate);
+          progress = days.reduce((s, d) => s + (waterLog[d] || 0), 0);
+          break;
+        }
+        case 'streak':
+          progress = streak.currentStreak;
+          break;
+      }
+      const completed = progress >= c.target;
+      return { ...c, progress, completed };
+    });
+    set({ challenges: updated });
     get().saveData();
   },
 
@@ -796,6 +883,8 @@ export const useStore = create<AppState>((set, get) => ({
         runSettings: { ...DEFAULT_RUN_SETTINGS, ...(data.runSettings ?? {}) },
         runAchievements: mergeAchievements(DEFAULT_ACHIEVEMENTS, data.runAchievements),
         intervalWorkouts: data.intervalWorkouts ?? [],
+        challenges: data.challenges ?? [],
+        waterEntries: data.waterEntries ?? {},
       });
     } catch {
       // first launch
@@ -827,6 +916,8 @@ export const useStore = create<AppState>((set, get) => ({
         runSettings: s.runSettings,
         runAchievements: s.runAchievements,
         intervalWorkouts: s.intervalWorkouts,
+        challenges: s.challenges,
+        waterEntries: s.waterEntries,
       }));
     } catch {
       // storage full

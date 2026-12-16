@@ -248,6 +248,8 @@ export interface BodyMeasurement {
   chest?: number;
   waist?: number;
   hips?: number;
+  biceps?: number;
+  thighs?: number;
   bicepLeft?: number;
   bicepRight?: number;
   thighLeft?: number;
@@ -298,4 +300,47 @@ export interface DayStreak {
   longestStreak: number;
   lastActivityDate: string;
   weekActivity: boolean[];
+}
+
+// --- Challenges ---
+export interface Challenge {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  type: 'steps' | 'distance' | 'workouts' | 'calories' | 'water' | 'streak';
+  target: number;
+  progress: number;
+  unit: string;
+  startDate: string;
+  endDate: string;
+  completed: boolean;
+  color: string;
+}
+
+// --- Water Entry ---
+export interface WaterEntry {
+  id: string;
+  amount: number;
+  time: string;
+  date: string;
+}
+
+// --- Weekly Report ---
+export interface WeeklyReport {
+  weekStart: string;
+  weekEnd: string;
+  totalWorkouts: number;
+  totalRuns: number;
+  totalRunDistance: number;
+  totalRunTime: number;
+  totalCaloriesBurned: number;
+  totalCaloriesConsumed: number;
+  avgProtein: number;
+  avgCarbs: number;
+  avgFat: number;
+  avgWater: number;
+  newPRs: number;
+  streakDays: number;
+  weightChange: number | null;
 }

@@ -61,6 +61,8 @@ export default function GymScreen() {
   const startWorkout = useStore((s) => s.startWorkout);
   const saveTemplate = useStore((s) => s.saveTemplate);
 
+  const [showCreateTemplate, setShowCreateTemplate] = useState(false);
+
   const allTemplates = [...defaultTemplates.filter((d) => !templates.find((t) => t.id === d.id)), ...templates];
 
   if (activeWorkout) {
@@ -106,6 +108,16 @@ export default function GymScreen() {
             <Text style={styles.templateMeta}>{t.exercises.length} exercises</Text>
           </Pressable>
         ))}
+        <Pressable
+          onPress={() => setShowCreateTemplate(true)}
+          style={({ pressed }) => [styles.templateCard, styles.createTemplateCard, pressed && { opacity: 0.85 }]}
+        >
+          <View style={[styles.templateIcon, { backgroundColor: colors.brand.blueBg }]}>
+            <Ionicons name="add" size={24} color={colors.brand.blue} />
+          </View>
+          <Text style={[styles.templateName, { color: colors.brand.blue }]}>Create Custom</Text>
+          <Text style={styles.templateMeta}>Build your own</Text>
+        </Pressable>
       </View>
 
       {/* History */}
@@ -137,7 +149,136 @@ export default function GymScreen() {
         </>
       )}
       <View style={{ height: 40 }} />
+
+      {/* Create Template Modal */}
+      <CreateTemplateModal
+        visible={showCreateTemplate}
+        onClose={() => setShowCreateTemplate(false)}
+        onSave={(tmpl) => { saveTemplate(tmpl); setShowCreateTemplate(false); }}
+      />
     </ScrollView>
+  );
+}
+
+function CreateTemplateModal({ visible, onClose, onSave }: {
+  visible: boolean; onClose: () => void;
+  onSave: (t: WorkoutTemplate) => void;
+}) {
+  const [name, setName] = useState('');
+  const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+
+  const filtered = search ? searchExercises(search) : exercises.slice(0, 30);
+
+  const toggleExercise = (exName: string) => {
+    setSelectedExercises((prev) =>
+      prev.includes(exName) ? prev.filter((e) => e !== exName) : [...prev, exName]
+    );
+  };
+
+  const save = () => {
+    if (!name.trim() || selectedExercises.length === 0) return;
+    const tmpl: WorkoutTemplate = {
+      id: `custom_${Date.now()}`,
+      name: name.trim(),
+      exercises: selectedExercises.map((exName) => {
+        const ex = exercises.find((e) => e.name === exName);
+        return {
+          exerciseId: ex?.id || exName.toLowerCase().replace(/\s/g, '_'),
+          exerciseName: exName,
+          defaultSets: 3,
+          defaultReps: 10,
+          defaultWeight: 0,
+        };
+      }),
+      color: ['#3B82F6', '#8B5CF6', '#06B6D4', '#F59E0B', '#EF4444'][Math.floor(Math.random() * 5)],
+      icon: 'barbell',
+    };
+    onSave(tmpl);
+    setName(''); setSelectedExercises([]); setSearch('');
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContentLarge}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Create Template</Text>
+            <Pressable onPress={onClose}>
+              <Ionicons name="close" size={24} color={colors.text.primary} />
+            </Pressable>
+          </View>
+
+          <TextInput
+            style={styles.tmplInput}
+            placeholder="Template Name"
+            placeholderTextColor={colors.text.muted}
+            value={name}
+            onChangeText={setName}
+          />
+
+          <Text style={styles.tmplLabel}>Select Exercises ({selectedExercises.length})</Text>
+          <TextInput
+            style={styles.tmplInput}
+            placeholder="Search exercises..."
+            placeholderTextColor={colors.text.muted}
+            value={search}
+            onChangeText={setSearch}
+          />
+
+          <ScrollView style={styles.tmplList} showsVerticalScrollIndicator={false}>
+            {filtered.map((ex) => {
+              const selected = selectedExercises.includes(ex.name);
+              return (
+                <Pressable
+                  key={ex.id}
+                  onPress={() => toggleExercise(ex.name)}
+                  style={[styles.tmplExRow, selected && styles.tmplExRowActive]}
+                >
+                  <View style={styles.tmplExInfo}>
+                    <Text style={[styles.tmplExName, selected && { color: colors.accent.green }]}>{ex.name}</Text>
+                    <Text style={styles.tmplExMeta}>{ex.muscleGroup} · {ex.equipment}</Text>
+                  </View>
+                  <Ionicons
+                    name={selected ? 'checkmark-circle' : 'add-circle-outline'}
+                    size={22}
+                    color={selected ? colors.accent.green : colors.text.muted}
+                  />
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {selectedExercises.length > 0 && (
+            <View style={styles.tmplSelected}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {selectedExercises.map((ex) => (
+                  <View key={ex} style={styles.tmplChip}>
+                    <Text style={styles.tmplChipText}>{ex}</Text>
+                    <Pressable onPress={() => toggleExercise(ex)}>
+                      <Ionicons name="close-circle" size={16} color={colors.text.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          <Pressable
+            onPress={save}
+            style={({ pressed }) => [styles.tmplSaveBtn, pressed && { opacity: 0.9 }, (!name.trim() || selectedExercises.length === 0) && { opacity: 0.5 }]}
+          >
+            <LinearGradient
+              colors={[colors.accent.green, colors.accent.greenDark]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={styles.tmplSaveBtnInner}
+            >
+              <Text style={styles.tmplSaveBtnText}>Create Template ({selectedExercises.length} exercises)</Text>
+            </LinearGradient>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -670,4 +811,42 @@ const styles = StyleSheet.create({
   },
   exerciseItemName: { fontSize: fontSize.md, color: colors.text.primary, fontWeight: fontWeight.medium },
   exerciseItemMeta: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
+
+  // Create template
+  createTemplateCard: { borderStyle: 'dashed', borderWidth: 1, borderColor: colors.brand.blue + '40' },
+  modalContentLarge: {
+    backgroundColor: colors.bg.primary,
+    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
+    padding: spacing.lg, maxHeight: '85%',
+  },
+  tmplInput: {
+    backgroundColor: colors.bg.card, borderRadius: radius.md,
+    paddingVertical: spacing.md, paddingHorizontal: spacing.lg,
+    fontSize: fontSize.md, color: colors.text.primary,
+    borderWidth: 1, borderColor: colors.border.subtle, marginBottom: spacing.md,
+  },
+  tmplLabel: {
+    fontSize: fontSize.sm, fontWeight: fontWeight.semibold,
+    color: colors.text.primary, marginBottom: spacing.sm,
+  },
+  tmplList: { maxHeight: 300, marginBottom: spacing.md },
+  tmplExRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: spacing.sm, paddingHorizontal: spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: colors.border.subtle,
+  },
+  tmplExRowActive: { backgroundColor: colors.accent.greenBg },
+  tmplExInfo: { flex: 1 },
+  tmplExName: { fontSize: fontSize.md, color: colors.text.primary, fontWeight: fontWeight.medium },
+  tmplExMeta: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
+  tmplSelected: { marginBottom: spacing.md },
+  tmplChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.accent.greenBg, paddingHorizontal: spacing.sm,
+    paddingVertical: 4, borderRadius: radius.full, marginRight: spacing.xs,
+  },
+  tmplChipText: { fontSize: fontSize.xs, color: colors.accent.green },
+  tmplSaveBtn: { borderRadius: radius.md, overflow: 'hidden' },
+  tmplSaveBtnInner: { paddingVertical: spacing.md, alignItems: 'center' },
+  tmplSaveBtnText: { color: '#fff', fontSize: fontSize.md, fontWeight: fontWeight.semibold },
 });
