@@ -249,10 +249,10 @@ function EditProfileModal({ visible, onClose }: { visible: boolean; onClose: () 
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
         <ScrollView style={styles.modalScroll}>
-          <View style={styles.modalContent}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit Profile</Text>
               <Pressable onPress={onClose}>
@@ -302,9 +302,9 @@ function EditProfileModal({ visible, onClose }: { visible: boolean; onClose: () 
             </View>
 
             <Button title="Save" onPress={save} fullWidth style={{ marginTop: spacing.lg }} />
-          </View>
+          </Pressable>
         </ScrollView>
-      </View>
+      </Pressable>
     </Modal>
   );
 }
@@ -326,9 +326,9 @@ function WeightLogModal({ visible, onClose }: { visible: boolean; onClose: () =>
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Log Weight</Text>
             <Pressable onPress={onClose}>
@@ -337,8 +337,8 @@ function WeightLogModal({ visible, onClose }: { visible: boolean; onClose: () =>
           </View>
           <InputField label="Weight (kg)" value={weight} onChange={setWeight} numeric />
           <Button title="Save" onPress={save} fullWidth style={{ marginTop: spacing.md }} />
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -368,9 +368,9 @@ function CalculatorModal({ type, visible, onClose }: {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
               {type === 'bmi' ? 'BMI Calculator' : type === 'bmr' ? 'BMR/TDEE Calculator' : '1RM Calculator'}
@@ -403,8 +403,8 @@ function CalculatorModal({ type, visible, onClose }: {
               </Text>
             </Card>
           )}
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -430,9 +430,9 @@ function TargetsModal({ visible, onClose }: { visible: boolean; onClose: () => v
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Daily Targets</Text>
             <Pressable onPress={onClose}>
@@ -445,8 +445,8 @@ function TargetsModal({ visible, onClose }: { visible: boolean; onClose: () => v
           <InputField label="Fat (g)" value={fat} onChange={setFat} numeric />
           <InputField label="Water (ml)" value={water} onChange={setWater} numeric />
           <Button title="Save Targets" onPress={save} fullWidth style={{ marginTop: spacing.md }} />
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -477,10 +477,10 @@ function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
         <ScrollView style={styles.modalScroll}>
-          <View style={styles.modalContent}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Body Measurements</Text>
               <Pressable onPress={onClose}>
@@ -517,9 +517,9 @@ function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose
             <InputField label="Weight (kg)" value={weight} onChange={setWeight} numeric />
 
             <Button title="Save Measurements" onPress={save} fullWidth style={{ marginTop: spacing.lg }} />
-          </View>
+          </Pressable>
         </ScrollView>
-      </View>
+      </Pressable>
     </Modal>
   );
 }

@@ -177,7 +177,8 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   };
 
   const save = () => {
-    if (!name.trim() || selectedExercises.length === 0) return;
+    if (!name.trim()) { Alert.alert('Missing Name', 'Please enter a template name.'); return; }
+    if (selectedExercises.length === 0) { Alert.alert('No Exercises', 'Please select at least one exercise.'); return; }
     const tmpl: WorkoutTemplate = {
       id: `custom_${Date.now()}`,
       name: name.trim(),
@@ -199,9 +200,9 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContentLarge}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContentLarge} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Create Template</Text>
             <Pressable onPress={onClose}>
@@ -276,8 +277,8 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
               <Text style={styles.tmplSaveBtnText}>Create Template ({selectedExercises.length} exercises)</Text>
             </LinearGradient>
           </Pressable>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -514,9 +515,9 @@ function ExercisePickerModal({ visible, onClose, onSelect }: {
     : exercises;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Exercise</Text>
             <Pressable onPress={onClose}>
@@ -569,8 +570,8 @@ function ExercisePickerModal({ visible, onClose, onSelect }: {
               </Pressable>
             ))}
           </ScrollView>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }

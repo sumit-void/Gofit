@@ -130,6 +130,7 @@ export default function Dashboard() {
   const latestRun = runs.length > 0 ? runs[0] : null;
 
   return (
+    <>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Header */}
       <View style={styles.header}>
@@ -553,16 +554,17 @@ export default function Dashboard() {
 
       <View style={{ height: 40 }} />
 
-      {/* Weekly Report Modal */}
-      <Modal visible={showReport} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Weekly Report</Text>
-              <Pressable onPress={() => setShowReport(false)}>
-                <Ionicons name="close" size={24} color={colors.text.muted} />
-              </Pressable>
-            </View>
+      {/* Weekly Report Modal - moved outside ScrollView below */}
+    </ScrollView>
+    <Modal visible={showReport} animationType="slide" transparent>
+      <Pressable style={styles.modalOverlay} onPress={() => setShowReport(false)}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Weekly Report</Text>
+            <Pressable onPress={() => setShowReport(false)}>
+              <Ionicons name="close" size={24} color={colors.text.muted} />
+            </Pressable>
+          </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={styles.reportGrid}>
@@ -629,10 +631,10 @@ export default function Dashboard() {
               </View>
               <View style={{ height: 20 }} />
             </ScrollView>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
-    </ScrollView>
+    </>
   );
 }
 

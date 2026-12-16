@@ -210,7 +210,7 @@ export default function NutritionScreen() {
           <View style={styles.suggestHeader}>
             <View style={styles.suggestLeft}>
               <Ionicons name="bulb" size={18} color={colors.status.warning} />
-              <Text style={styles.suggestTitle}>Suggested for You</Text>
+              <Text style={styles.suggestTitle}>AI Meal Suggestions</Text>
             </View>
             <Text style={styles.suggestSub}>{remainingCals} kcal left</Text>
           </View>
@@ -301,9 +301,9 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
   const localResults = getLocalResults();
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
               Add to {mealType.charAt(0).toUpperCase() + mealType.slice(1)}
@@ -403,8 +403,8 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
             )}
             {searching && <Text style={styles.emptyText}>Searching...</Text>}
           </ScrollView>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -437,9 +437,9 @@ function ManualEntryModal({ visible, onClose, onSave }: {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Manual Entry</Text>
             <Pressable onPress={onClose}>
@@ -495,8 +495,8 @@ function ManualEntryModal({ visible, onClose, onSave }: {
           <Pressable onPress={handleSave} style={styles.saveBtn}>
             <Text style={styles.saveBtnText}>Add Food</Text>
           </Pressable>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
