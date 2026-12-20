@@ -258,6 +258,85 @@ export default function NutritionScreen() {
           }}
         />
       )}
+
+      {/* Water Details Modal */}
+      <Modal visible={showWaterModal} animationType="slide" transparent onRequestClose={() => setShowWaterModal(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowWaterModal(false)}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Water Intake</Text>
+              <Pressable onPress={() => setShowWaterModal(false)}>
+                <Ionicons name="close" size={24} color={colors.text.primary} />
+              </Pressable>
+            </View>
+
+            <View style={{ alignItems: 'center', marginBottom: spacing.lg }}>
+              <Text style={{ fontSize: fontSize.xxxl, fontWeight: fontWeight.bold, color: colors.brand.blue }}>
+                {(todayWater / 1000).toFixed(1)}L
+              </Text>
+              <Text style={{ fontSize: fontSize.sm, color: colors.text.muted }}>
+                of {(profile.waterTarget / 1000).toFixed(1)}L daily goal ({Math.round(waterPct * 100)}%)
+              </Text>
+              <View style={[styles.waterTrack, { width: '100%', marginTop: spacing.md }]}>
+                <LinearGradient
+                  colors={waterPct >= 1 ? [colors.accent.green, colors.accent.greenDark] : [colors.brand.blue, '#1D4ED8']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                  style={[styles.waterFill, { width: `${waterPct * 100}%` }]}
+                />
+              </View>
+            </View>
+
+            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.secondary, marginBottom: spacing.sm }}>
+              Quick Add
+            </Text>
+            <View style={styles.waterBtnRow}>
+              {[150, 250, 500, 750].map((ml) => (
+                <Pressable key={ml} onPress={() => addWater(ml)} style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
+                  <Ionicons name="water-outline" size={14} color={colors.brand.blue} />
+                  <Text style={styles.waterQuickText}>{ml}ml</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg }}>
+              <TextInput
+                style={[styles.textInput, { flex: 1 }]}
+                value={customWater}
+                onChangeText={setCustomWater}
+                placeholder="Custom amount (ml)"
+                placeholderTextColor={colors.text.muted}
+                keyboardType="numeric"
+              />
+              <Pressable
+                onPress={() => {
+                  const ml = parseInt(customWater);
+                  if (ml > 0) { addWater(ml); setCustomWater(''); }
+                }}
+                style={{ backgroundColor: colors.brand.blue, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg }}
+              >
+                <Text style={{ color: '#fff', fontWeight: fontWeight.bold }}>Add</Text>
+              </Pressable>
+            </View>
+
+            {todayWaterEntries.length > 0 && (
+              <>
+                <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.secondary, marginTop: spacing.xl, marginBottom: spacing.sm }}>
+                  Today's Log
+                </Text>
+                {todayWaterEntries.slice().reverse().map((e) => (
+                  <View key={e.id} style={styles.waterEntryRow}>
+                    <Text style={styles.waterEntryTime}>{format(new Date(e.time), 'h:mm a')}</Text>
+                    <Text style={styles.waterEntryAmt}>{e.amount}ml</Text>
+                    <Pressable onPress={() => removeWaterEntry(todayStr, e.id)}>
+                      <Ionicons name="close-circle-outline" size={16} color={colors.text.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScrollView>
   );
 }

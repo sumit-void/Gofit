@@ -506,7 +506,7 @@ function GoalsTab() {
       )}
 
       {/* Add Goal Modal */}
-      <Modal visible={showAdd} transparent animationType="slide">
+      <Modal visible={showAdd} transparent animationType="slide" onRequestClose={() => setShowAdd(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
           <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
@@ -650,7 +650,7 @@ function GearTab() {
       )}
 
       {/* Add Shoe Modal */}
-      <Modal visible={showAdd} transparent animationType="slide">
+      <Modal visible={showAdd} transparent animationType="slide" onRequestClose={() => setShowAdd(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
           <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
@@ -680,7 +680,7 @@ function GearTab() {
                   if (!name.trim()) return;
                   addShoe({ name, brand, maxDistance: parseInt(maxDist) || 800, isDefault });
                   setShowAdd(false);
-                  setName(''); setBrand('');
+                  setName(''); setBrand(''); setMaxDist('800'); setIsDefault(false);
                 }}
                 style={styles.saveGoalBtn}
               >
@@ -1022,7 +1022,7 @@ function ActiveRunView() {
       </View>
 
       {/* Stop Confirmation */}
-      <Modal visible={showStopConfirm} transparent animationType="fade">
+      <Modal visible={showStopConfirm} transparent animationType="fade" onRequestClose={() => setShowStopConfirm(false)}>
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmBox}>
             <Text style={styles.confirmTitle}>Finish {getActivityLabel(activeRun.activityType)}?</Text>
@@ -1058,7 +1058,7 @@ function EffortRatingModal({ visible, onSubmit, onSkip }: {
   const labels = ['', 'Very Easy', 'Easy', 'Light', 'Moderate', 'Moderate', 'Hard', 'Hard', 'Very Hard', 'Maximal', 'All Out'];
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onSkip}>
       <View style={styles.confirmOverlay}>
         <View style={styles.confirmBox}>
           <Text style={styles.confirmTitle}>How did it feel?</Text>
@@ -1214,7 +1214,7 @@ function RunSummaryView({ run, onClose }: { run: RunSession; onClose: () => void
 
 function RunDetailModal({ run, onClose }: { run: RunSession; onClose: () => void }) {
   return (
-    <Modal visible animationType="slide" transparent>
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <RunSummaryView run={run} onClose={onClose} />

@@ -208,7 +208,10 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoggedIn: true, authMode: mode });
     get().saveData();
   },
-  logout: () => set({ isLoggedIn: false, authMode: null }),
+  logout: () => {
+    set({ isLoggedIn: false, authMode: null });
+    get().saveData();
+  },
 
   updateProfile: (updates) => {
     set((s) => ({ profile: { ...s.profile, ...updates } }));
@@ -946,7 +949,16 @@ function updateStreak(streak: DayStreak, activityDate: string): DayStreak {
   }
   const longest = Math.max(current, streak.longestStreak);
   const dayOfWeek = new Date().getDay();
-  const week = [...streak.weekActivity];
+  const now = new Date();
+  const lastDate = streak.lastActivityDate ? new Date(streak.lastActivityDate) : null;
+  const isSameWeek = lastDate
+    ? (() => {
+        const diff = now.getTime() - lastDate.getTime();
+        const daysDiff = diff / 86400000;
+        return daysDiff < 7 && now.getDay() >= lastDate.getDay();
+      })()
+    : false;
+  const week = isSameWeek ? [...streak.weekActivity] : [false, false, false, false, false, false, false];
   week[dayOfWeek] = true;
   return { currentStreak: current, longestStreak: longest, lastActivityDate: activityDate, weekActivity: week };
 }

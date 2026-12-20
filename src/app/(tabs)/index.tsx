@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Dimensions, Modal, TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,6 +46,10 @@ export default function Dashboard() {
   const measurements = useStore((s) => s.measurements);
 
   const [showReport, setShowReport] = useState(false);
+
+  useEffect(() => {
+    if (challenges.length > 0) updateChallengeProgress();
+  }, [runs.length, workouts.length, waterLog, meals, streak.currentStreak]);
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const todayMeals = meals[todayStr] || [];

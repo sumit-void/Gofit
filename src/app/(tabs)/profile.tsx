@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Modal, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -239,6 +239,17 @@ function EditProfileModal({ visible, onClose }: { visible: boolean; onClose: () 
   const [gender, setGender] = useState<'male' | 'female' | 'other'>(profile.gender || 'male');
   const [activity, setActivity] = useState<'sedentary' | 'light' | 'moderate' | 'active' | 'very_active'>(profile.activityLevel || 'moderate');
 
+  useEffect(() => {
+    if (visible) {
+      setName(profile.name);
+      setAge(profile.age?.toString() || '');
+      setHeight(profile.height?.toString() || '');
+      setWeight(profile.currentWeight?.toString() || '');
+      setGender(profile.gender || 'male');
+      setActivity(profile.activityLevel || 'moderate');
+    }
+  }, [visible]);
+
   const save = () => {
     updateProfile({
       name, age: parseInt(age) || undefined, height: parseFloat(height) || undefined,
@@ -314,6 +325,8 @@ function WeightLogModal({ visible, onClose }: { visible: boolean; onClose: () =>
   const updateProfile = useStore((s) => s.updateProfile);
   const [weight, setWeight] = useState('');
 
+  useEffect(() => { if (visible) setWeight(''); }, [visible]);
+
   const save = () => {
     const w = parseFloat(weight);
     if (!w) return;
@@ -352,6 +365,8 @@ function CalculatorModal({ type, visible, onClose }: {
   const [age, setAge] = useState(profile.age?.toString() || '');
   const [reps, setReps] = useState('');
   const [result, setResult] = useState<string | null>(null);
+
+  useEffect(() => { if (visible) setResult(null); }, [visible]);
 
   const calculate = () => {
     if (type === 'bmi') {
@@ -418,6 +433,16 @@ function TargetsModal({ visible, onClose }: { visible: boolean; onClose: () => v
   const [fat, setFat] = useState(profile.fatTarget.toString());
   const [water, setWater] = useState(profile.waterTarget.toString());
 
+  useEffect(() => {
+    if (visible) {
+      setCals(profile.calorieTarget.toString());
+      setProtein(profile.proteinTarget.toString());
+      setCarbs(profile.carbTarget.toString());
+      setFat(profile.fatTarget.toString());
+      setWater(profile.waterTarget.toString());
+    }
+  }, [visible]);
+
   const save = () => {
     updateProfile({
       calorieTarget: parseInt(cals) || 2200,
@@ -460,6 +485,14 @@ function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose
   const [thighs, setThighs] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [weight, setWeight] = useState('');
+
+  useEffect(() => {
+    if (visible) {
+      setChest(''); setWaist(''); setHips('');
+      setBiceps(''); setThighs(''); setBodyFat('');
+      setWeight('');
+    }
+  }, [visible]);
 
   const save = () => {
     const m: Record<string, number | undefined> = {};
