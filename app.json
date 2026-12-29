@@ -93,6 +93,13 @@
             }
           ]
         }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
       ]
     ]
   }

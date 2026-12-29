@@ -12,7 +12,7 @@ const TABS: { name: string; title: string; icon: keyof typeof Ionicons.glyphMap 
   { name: 'index', title: 'Home', icon: 'grid' },
   { name: 'gym', title: 'Gym', icon: 'barbell' },
   { name: 'run', title: 'Run', icon: 'footsteps' },
-  { name: 'nutrition', title: 'Nutrition', icon: 'nutrition' },
+  { name: 'nutrition', title: 'Food', icon: 'nutrition' },
   { name: 'profile', title: 'Profile', icon: 'person' },
 ];
 
