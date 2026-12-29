@@ -11,6 +11,7 @@ import { commonFoods, getFoodsByCategory, FOOD_CATEGORIES } from '../../data/foo
 import { searchUSDA } from '../../lib/api/food';
 import { FoodItem, MealType } from '../../lib/types';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
+import { adviseFood, fitsDiet } from '../../lib/coach';
 import { parseNum } from '../../lib/calculators';
 import { relativeDay, shiftDay, useToday } from '../../lib/dates';
 import { toast } from '../../lib/feedback';
@@ -72,17 +73,19 @@ export default function NutritionScreen() {
   const remainingCarbs = Math.max(0, profile.carbTarget - totalCarbs);
   const remainingFat = Math.max(0, profile.fatTarget - totalFat);
 
+  const nudge = adviseFood(profile, { kcal: totalCals, protein: totalProtein }, commonFoods, daysBack ? 21 : new Date().getHours());
+
   const mealSuggestions = useMemo(() => {
     if (remainingCals <= 0) return [];
     return commonFoods
-      .filter((f) => f.calories <= remainingCals && f.protein <= remainingProtein + 10 && f.carbs <= remainingCarbs + 20 && f.fat <= remainingFat + 10)
+      .filter((f) => fitsDiet(f, profile.diet) && f.calories <= remainingCals && f.protein <= remainingProtein + 10 && f.carbs <= remainingCarbs + 20 && f.fat <= remainingFat + 10)
       .sort((a, b) => {
         const aScore = (a.protein / Math.max(1, remainingProtein)) * 3 + (a.calories / Math.max(1, remainingCals));
         const bScore = (b.protein / Math.max(1, remainingProtein)) * 3 + (b.calories / Math.max(1, remainingCals));
         return bScore - aScore;
       })
       .slice(0, 5);
-  }, [remainingCals, remainingProtein, remainingCarbs, remainingFat]);
+  }, [remainingCals, remainingProtein, remainingCarbs, remainingFat, profile.diet]);
 
   const handleAddFood = (food: FoodItem, mealType: MealType, servings: number = 1) => {
     addMealEntry({
@@ -148,6 +151,21 @@ export default function NutritionScreen() {
             <MacroBar label="Fat" current={totalFat} target={profile.fatTarget} color={colors.macro.fat} />
           </View>
         </View>
+      </Card>
+
+      <Card style={styles.nudge}>
+        <View style={styles.nudgeRow}>
+          <Ionicons name="fitness" size={18} color={colors.accent.greenLight} />
+          <Text style={styles.nudgeText}>{nudge.text}</Text>
+        </View>
+        {nudge.food && (
+          <Pressable haptic="medium" onPress={() => handleAddFood(nudge.food!, mealForNow(), nudge.servings)} style={styles.nudgeAdd}>
+            <Text style={styles.nudgeFood}>
+              {nudge.servings !== 1 ? `${nudge.servings} × ` : ''}{nudge.food.name}, {Math.round(nudge.food.protein * nudge.servings!)} g protein
+            </Text>
+            <Ionicons name="add-circle" size={24} color={colors.accent.green} />
+          </Pressable>
+        )}
       </Card>
 
       {/* Quick Actions */}
@@ -642,6 +660,11 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   quickBtnText: { fontSize: fontSize.sm, color: colors.text.secondary, fontWeight: fontWeight.medium },
+  nudge: { marginBottom: spacing.lg },
+  nudgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  nudgeText: { flex: 1, color: colors.text.primary, fontSize: fontSize.md, lineHeight: 21 },
+  nudgeAdd: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.accent.greenBg },
+  nudgeFood: { flex: 1, color: colors.accent.greenLight, fontSize: fontSize.md, fontWeight: fontWeight.semibold },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -spacing.md, marginBottom: spacing.lg },
   dayBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bg.card, alignItems: 'center', justifyContent: 'center' },
   dayText: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },

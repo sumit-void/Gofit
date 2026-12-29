@@ -27,6 +27,10 @@ export function handleFix(fix: GpsFix) {
       `Last kilometer, ${parseInt(mins)} minutes ${parseInt(secs)} seconds.`,
     );
   }
+  if (after.goalKm && before.distance < after.goalKm && after.distance >= after.goalKm) {
+    haptics.celebrate();
+    speak(`Goal reached. ${after.goalKm} kilometers. Great work.`);
+  }
   if (!before.isAutoPaused && after.isAutoPaused) {
     haptics.pause();
     speak('Auto paused');

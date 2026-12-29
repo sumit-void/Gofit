@@ -187,6 +187,9 @@ export interface RunSession {
   needsAnchor?: boolean;
   altSmooth?: number;
   altRef?: number;
+  /** What the coach asked for. */
+  goalKm?: number;
+  goalPace?: number;
   bestEfforts?: Partial<Record<PRDistance, number>>;
   intervalWorkoutId?: string;
   currentIntervalStep?: number;
@@ -272,6 +275,12 @@ export interface UserProfile {
   currentWeight?: number;
   targetWeight?: number;
   gender?: 'male' | 'female' | 'other';
+  goal?: 'lose' | 'muscle' | 'fit';
+  level?: 'beginner' | 'experienced';
+  focus?: 'run' | 'gym' | 'both';
+  trainingDays?: number;
+  diet?: 'veg' | 'egg' | 'all';
+  coachReady?: boolean;
   activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
   calorieTarget: number;
   proteinTarget: number;

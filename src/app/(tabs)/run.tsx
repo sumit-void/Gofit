@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Appear, Card, MapExplorer, ModeSwitch, Pressable, RouteMap, Sheet } from '../../components/ui';
 import { ActiveRun } from '../../components/run/ActiveRun';
+import { RunOptions } from '../../components/coach/RunOptions';
 import { Countdown } from '../../components/run/Countdown';
 import { RunSummary } from '../../components/run/RunSummary';
 import {
@@ -65,7 +66,9 @@ export default function RunScreen() {
   useEffect(() => {
     if (!requested) return;
     useStore.setState({ runRequested: false });
-    if (!activeRun) handleStart();
+    if (activeRun) return;
+    if (useStore.getState().runPlan) setSelectedActivity('run');
+    handleStart();
   }, [requested]);
 
   const fullscreen = counting || !!activeRun || !!result;
@@ -76,10 +79,10 @@ export default function RunScreen() {
       <Countdown
         seconds={runSettings.countdownSeconds}
         label={`Starting your ${activityNoun(selectedActivity).toLowerCase()}`}
-        onCancel={() => { setCounting(false); stopTracking().catch(() => {}); }}
+        onCancel={() => { setCounting(false); useStore.setState({ runPlan: null }); stopTracking().catch(() => {}); }}
         onDone={() => {
           haptics.start();
-          startRun(selectedType, selectedActivity);
+          startRun(selectedType, useStore.getState().runPlan ? 'run' : selectedActivity);
           speak(`${activityNoun(selectedActivity)} started`);
           setCounting(false);
         }}
@@ -129,7 +132,7 @@ export default function RunScreen() {
         <RunHomeTab
           selectedType={selectedType} setSelectedType={setSelectedType}
           selectedActivity={selectedActivity} setSelectedActivity={setSelectedActivity}
-          handleStartRun={handleStart} starting={starting} problem={problem} setShowDetail={(r) => setDetailId(r.id)}
+          handleStartRun={() => { useStore.setState({ runPlan: null }); handleStart(); }} starting={starting} problem={problem} setShowDetail={(r) => setDetailId(r.id)}
         />
       )}
       {currentTab === 'prs' && <PRsTab />}
@@ -225,6 +228,13 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
         </Pressable>
       </View>
       {explore && <MapExplorer route={here} live onClose={() => setExplore(false)} />}
+
+      {selectedActivity === 'run' && !problem && (
+        <>
+          <Text style={styles.sectionTitle}>Your coach suggests</Text>
+          <RunOptions onlyBest={!advanced} />
+        </>
+      )}
 
       {problem && (
         <View style={styles.problem}>

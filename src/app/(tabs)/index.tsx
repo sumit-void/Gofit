@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { CoachCard } from '../../components/coach/CoachCard';
 import { TodayCard } from '../../components/home/TodayCard';
 import { GettingStarted } from '../../components/home/GettingStarted';
 import { useStore } from '../../lib/store';
@@ -143,6 +144,7 @@ export default function Dashboard() {
         )}
       </View>
 
+      <Appear index={0}><CoachCard /></Appear>
       <Appear index={0}><TodayCard today={todayStr} kcal={totalCals} water={todayWater} /></Appear>
       <Appear index={1}><GettingStarted /></Appear>
       <Appear index={2}>

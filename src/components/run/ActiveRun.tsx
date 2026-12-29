@@ -3,7 +3,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HoldButton, MapExplorer, Pressable, RouteMap } from '../ui';
+import { Bar, HoldButton, MapExplorer, Pressable, RouteMap } from '../ui';
 import { SaveActivity } from './SaveActivity';
 import { activityNoun } from '../../lib/activities';
 import { formatDuration, formatPace } from '../../lib/calculators';
@@ -89,11 +89,19 @@ export function ActiveRun() {
           <Metric value={`${run.calories}`} label="kcal" />
         </View>
 
+        {!!run.goalPace && run.currentPace > 0 && (
+          <Text style={[styles.paceHint, { color: Math.abs(run.currentPace - run.goalPace) < 0.17 ? colors.accent.greenLight : colors.status.warning }]}>
+            {run.currentPace > run.goalPace + 0.17 ? `Speed up a little, aim for ${formatPace(run.goalPace)}`
+              : run.currentPace < run.goalPace - 0.17 ? `Ease off, aim for ${formatPace(run.goalPace)}` : 'Right on pace'}
+          </Text>
+        )}
         <View style={styles.kmRow}>
-          <Text style={styles.kmText}>KM {run.splits.length + 1}</Text>
-          <View style={styles.kmTrack}><View style={[styles.kmFill, { width: `${Math.min(100, Math.max(0, kmDone * 100))}%` }]} /></View>
+          <Text style={styles.kmText}>{run.goalKm ? 'Goal' : `KM ${run.splits.length + 1}`}</Text>
+          <View style={{ flex: 1 }}>
+            <Bar progress={run.goalKm ? run.distance / run.goalKm : kmDone} color={run.goalKm && run.distance >= run.goalKm ? colors.accent.green : colors.brand.blue} height={6} />
+          </View>
           <Text style={styles.kmText}>
-            {run.splits.length ? `Last ${formatPace(run.splits[run.splits.length - 1].pace)}` : `${Math.round((1 - kmDone) * 1000)} m to go`}
+            {run.goalKm ? (run.distance >= run.goalKm ? 'Reached' : `${(run.goalKm - run.distance).toFixed(2)} km left`) : run.splits.length ? `Last ${formatPace(run.splits[run.splits.length - 1].pace)}` : `${Math.round((1 - kmDone) * 1000)} m to go`}
           </Text>
         </View>
 
@@ -156,8 +164,7 @@ const styles = StyleSheet.create({
   metricLabel: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: 2 },
   kmRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg },
   kmText: { fontSize: fontSize.xs, color: colors.text.secondary, fontWeight: fontWeight.semibold, fontVariant: ['tabular-nums'] },
-  kmTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.bg.elevated, overflow: 'hidden' },
-  kmFill: { height: '100%', borderRadius: 3, backgroundColor: colors.brand.blue },
+  paceHint: { textAlign: 'center', marginTop: spacing.md, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxl, marginTop: spacing.xl },
   controlWrap: { alignItems: 'center', width: 120 },
   control: { width: 84, height: 84, margin: 4, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },

@@ -8,6 +8,7 @@ import {
   IntervalWorkout, RunAchievement, Challenge, WaterEntry,
 } from './types';
 import { dayKey } from './dates';
+import { adviseLift, RunPlan } from './coach';
 import { applyFix, GpsFix, packRoute, simplifyRoute, unpackRoute } from './runEngine';
 import {
   computeAchievements, computeEfforts, computeGymPRs, computeRunningPRs, computeStreak,
@@ -72,6 +73,7 @@ interface AppState {
   lastRunResult: ActivityResult | null;
   runFullscreen: boolean;
   runRequested: boolean;
+  runPlan: RunPlan | null;
   foodRequested: boolean;
   weightRequested: boolean;
 
@@ -195,6 +197,7 @@ export const useStore = create<AppState>((set, get) => ({
   lastRunResult: null,
   runFullscreen: false,
   runRequested: false,
+  runPlan: null,
   foodRequested: false,
   weightRequested: false,
   profile: defaultProfile,
@@ -239,17 +242,19 @@ export const useStore = create<AppState>((set, get) => ({
 
   startWorkout: (name, template) => {
     const exercises: WorkoutExercise[] = template
-      ? template.exercises.map((e) => ({
-          id: generateId(),
-          exerciseId: e.exerciseId,
-          exerciseName: e.exerciseName,
-          sets: Array.from({ length: e.defaultSets }, () => ({
+      ? template.exercises.map((e) => {
+          const advice = adviseLift(e.exerciseId, get().workouts, today(), {
+            weight: e.defaultWeight, reps: e.defaultReps, sets: e.defaultSets, beginner: get().profile.level !== 'experienced',
+          });
+          return {
             id: generateId(),
-            weight: e.defaultWeight,
-            reps: e.defaultReps,
-            completed: false,
-          })),
-        }))
+            exerciseId: e.exerciseId,
+            exerciseName: e.exerciseName,
+            sets: Array.from({ length: Math.max(advice.sets, e.defaultSets) }, () => ({
+              id: generateId(), weight: advice.weight, reps: advice.reps, completed: false,
+            })),
+          };
+        })
       : [];
     set({
       activeWorkout: {
@@ -388,6 +393,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   startRun: (runType = 'easy', activityType = 'run', shoeId) => {
     const { shoes } = get();
+    const { runPlan } = get();
     const resolvedShoeId = shoeId || shoes.find((s) => s.isDefault && !s.retiredDate)?.id;
     set({
       activeRun: {
@@ -412,7 +418,10 @@ export const useStore = create<AppState>((set, get) => ({
         elevationLoss: 0,
         pausedTime: 0,
         shoeId: resolvedShoeId,
+        goalKm: runPlan?.km,
+        goalPace: runPlan?.pace,
       },
+      runPlan: null,
     });
   },
 

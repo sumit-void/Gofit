@@ -4,56 +4,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityResult, useStore } from '../../lib/store';
 import { Button, Card, Confetti, NumberInput, Pressable, RestTimer, SearchBar, Sheet } from '../../components/ui';
+import { gymTemplates } from '../../data/templates';
 import { exercises, muscleGroupLabels, searchExercises } from '../../data/exercises';
 import { Workout, WorkoutSet, WorkoutTemplate } from '../../lib/types';
 import { formatDuration } from '../../lib/calculators';
-import { relativeDay } from '../../lib/dates';
+import { dayKey, relativeDay, useToday } from '../../lib/dates';
+import { adviseLift } from '../../lib/coach';
 import { confirm, toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
-
-const defaultTemplates: WorkoutTemplate[] = [
-  {
-    id: 'push', name: 'Push Day', color: colors.accent.green, icon: 'body',
-    exercises: [
-      { exerciseId: 'bench_press', exerciseName: 'Bench Press', defaultSets: 4, defaultReps: 8, defaultWeight: 60 },
-      { exerciseId: 'incline_db', exerciseName: 'Incline DB Press', defaultSets: 3, defaultReps: 10, defaultWeight: 20 },
-      { exerciseId: 'ohp', exerciseName: 'Overhead Press', defaultSets: 3, defaultReps: 8, defaultWeight: 40 },
-      { exerciseId: 'lateral_raise', exerciseName: 'Lateral Raise', defaultSets: 3, defaultReps: 15, defaultWeight: 8 },
-      { exerciseId: 'tricep_pushdown', exerciseName: 'Tricep Pushdown', defaultSets: 3, defaultReps: 12, defaultWeight: 25 },
-    ],
-  },
-  {
-    id: 'pull', name: 'Pull Day', color: colors.brand.blue, icon: 'body',
-    exercises: [
-      { exerciseId: 'deadlift', exerciseName: 'Deadlift', defaultSets: 4, defaultReps: 5, defaultWeight: 100 },
-      { exerciseId: 'barbell_row', exerciseName: 'Barbell Row', defaultSets: 4, defaultReps: 8, defaultWeight: 60 },
-      { exerciseId: 'lat_pulldown', exerciseName: 'Lat Pulldown', defaultSets: 3, defaultReps: 10, defaultWeight: 50 },
-      { exerciseId: 'face_pull', exerciseName: 'Face Pull', defaultSets: 3, defaultReps: 15, defaultWeight: 15 },
-      { exerciseId: 'barbell_curl', exerciseName: 'Barbell Curl', defaultSets: 3, defaultReps: 10, defaultWeight: 25 },
-    ],
-  },
-  {
-    id: 'legs', name: 'Leg Day', color: colors.status.warning, icon: 'walk',
-    exercises: [
-      { exerciseId: 'squat', exerciseName: 'Barbell Squat', defaultSets: 4, defaultReps: 8, defaultWeight: 80 },
-      { exerciseId: 'romanian_dl', exerciseName: 'Romanian Deadlift', defaultSets: 3, defaultReps: 10, defaultWeight: 60 },
-      { exerciseId: 'leg_press', exerciseName: 'Leg Press', defaultSets: 3, defaultReps: 12, defaultWeight: 120 },
-      { exerciseId: 'leg_curl', exerciseName: 'Leg Curl', defaultSets: 3, defaultReps: 12, defaultWeight: 40 },
-      { exerciseId: 'calf_raise_standing', exerciseName: 'Standing Calf Raise', defaultSets: 4, defaultReps: 15, defaultWeight: 60 },
-    ],
-  },
-  {
-    id: 'upper', name: 'Upper Body', color: '#8B5CF6', icon: 'body',
-    exercises: [
-      { exerciseId: 'bench_press', exerciseName: 'Bench Press', defaultSets: 4, defaultReps: 8, defaultWeight: 60 },
-      { exerciseId: 'barbell_row', exerciseName: 'Barbell Row', defaultSets: 4, defaultReps: 8, defaultWeight: 60 },
-      { exerciseId: 'db_shoulder_press', exerciseName: 'DB Shoulder Press', defaultSets: 3, defaultReps: 10, defaultWeight: 16 },
-      { exerciseId: 'db_curl', exerciseName: 'Dumbbell Curl', defaultSets: 3, defaultReps: 10, defaultWeight: 12 },
-      { exerciseId: 'tricep_pushdown', exerciseName: 'Tricep Pushdown', defaultSets: 3, defaultReps: 12, defaultWeight: 25 },
-    ],
-  },
-];
 
 export default function GymScreen() {
   const activeWorkout = useStore((s) => s.activeWorkout);
@@ -68,7 +27,7 @@ export default function GymScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const openWorkout = workouts.find((w) => w.id === (result?.id ?? detailId));
 
-  const allTemplates = [...defaultTemplates.filter((d) => !templates.find((t) => t.id === d.id)), ...templates];
+  const allTemplates = gymTemplates(templates);
 
   if (activeWorkout) {
     return <ActiveWorkoutView onFinished={setResult} />;
@@ -288,12 +247,22 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   );
 }
 
-function lastPerformance(workouts: Workout[], exerciseId: string): WorkoutSet[] {
-  for (const w of workouts) {
-    const sets = w.exercises.find((e) => e.exerciseId === exerciseId)?.sets.filter((s) => s.completed);
-    if (sets?.length) return sets;
-  }
-  return [];
+function CoachLine({ exerciseId }: { exerciseId: string }) {
+  const workouts = useStore((s) => s.workouts);
+  const today = useToday();
+  const [open, setOpen] = useState(false);
+  const advice = adviseLift(exerciseId, workouts, today);
+  const up = advice.move === 'up';
+  return (
+    <Pressable haptic="select" onPress={() => setOpen(!open)} style={[styles.coach, up && styles.coachUp]}>
+      <View style={styles.coachRow}>
+        <Ionicons name={up ? 'arrow-up-circle' : 'fitness'} size={16} color={up ? colors.accent.greenLight : colors.brand.blueLight} />
+        <Text style={styles.coachText}>{advice.move === 'first' ? 'Start light, leave 2 reps in the tank' : advice.headline}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.text.muted} />
+      </View>
+      {open && <Text style={styles.coachWhy}>{advice.why}</Text>}
+    </Pressable>
+  );
 }
 
 function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | null) => void }) {
@@ -397,11 +366,7 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | nu
               </Pressable>
             </View>
 
-            {lastPerformance(workouts, ex.exerciseId).length > 0 && (
-              <Text style={styles.previous}>
-                Last time: {lastPerformance(workouts, ex.exerciseId).map((p) => `${p.weight}×${p.reps}`).join('  ')}
-              </Text>
-            )}
+            <CoachLine exerciseId={ex.exerciseId} />
 
             {/* Set Headers */}
             <View style={styles.setHeader}>
@@ -492,15 +457,9 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | nu
             id: Date.now().toString(36),
             exerciseId: id,
             exerciseName: name,
-            sets: Array.from({ length: 3 }, (_, i) => {
-              const before = lastPerformance(workouts, id);
-              const prev = before[i] ?? before[before.length - 1];
-              return {
-                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-                weight: prev?.weight ?? 0,
-                reps: prev?.reps ?? 10,
-                completed: false,
-              };
+            sets: Array.from({ length: 3 }, () => {
+              const { weight, reps } = adviseLift(id, workouts, dayKey());
+              return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), weight, reps, completed: false };
             }),
           });
           setShowExercisePicker(false);
@@ -512,6 +471,7 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | nu
 
 function WorkoutSheet({ workout, result, onClose }: { workout: Workout; result: ActivityResult | null; onClose: () => void }) {
   const deleteWorkout = useStore((s) => s.deleteWorkout);
+  const workouts = useStore((s) => s.workouts);
   const sets = workout.exercises.flatMap((e) => e.sets.filter((s) => s.completed));
   const volume = sets.reduce((t, s) => t + s.weight * s.reps, 0);
   const seconds = workout.endTime ? (new Date(workout.endTime).getTime() - new Date(workout.startTime).getTime()) / 1000 : 0;
@@ -545,6 +505,7 @@ function WorkoutSheet({ workout, result, onClose }: { workout: Workout; result: 
           <Text style={styles.historyExercise}>
             {e.sets.filter((s) => s.completed).map((s) => `${s.weight}kg × ${s.reps}`).join('   ')}
           </Text>
+          {result && <Text style={styles.nextTime}>Next time: {adviseLift(e.exerciseId, workouts, dayKey()).headline}</Text>}
         </View>
       ))}
       <Button title="Done" size="lg" onPress={onClose} fullWidth style={{ marginTop: spacing.lg }} />
@@ -766,10 +727,15 @@ const styles = StyleSheet.create({
   checkBtnDone: { backgroundColor: colors.accent.green },
   setActions: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxl },
   tip: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginBottom: spacing.md },
-  previous: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: -spacing.sm, marginBottom: spacing.md },
+  coach: { backgroundColor: colors.brand.blueBg, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md },
+  coachUp: { backgroundColor: colors.accent.greenBg },
+  coachRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  coachText: { flex: 1, color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
+  coachWhy: { color: colors.text.secondary, fontSize: fontSize.sm, lineHeight: 18, marginTop: spacing.sm },
   sheetDate: { color: colors.text.secondary, fontSize: fontSize.sm, marginBottom: spacing.md },
   sheetStats: { flexDirection: 'row', backgroundColor: colors.bg.card, borderRadius: radius.lg, paddingVertical: spacing.lg, marginBottom: spacing.md },
   sheetStat: { flex: 1, alignItems: 'center' },
+  nextTime: { color: colors.accent.greenLight, fontSize: fontSize.sm, fontWeight: fontWeight.medium, marginTop: spacing.xs },
   sheetExercise: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
   prRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, marginBottom: spacing.sm,
