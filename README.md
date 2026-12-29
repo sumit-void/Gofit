@@ -9,7 +9,7 @@
 ![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6.svg)
 
-[**Download the Android app**](https://github.com/sumit-void/Gofit/releases/latest)
+[**Download the Android app**](https://github.com/sumit-void/Gofit/releases)
 
 <img src="docs/screenshots/home.png" width="30%" alt="Home screen with today's plan and activity rings" />
 <img src="docs/screenshots/run.png" width="30%" alt="Live run with street map, pace and goal bar" />
