@@ -1,18 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Modal, Alert } from 'react-native';
+import {
+  View, Text, ScrollView, StyleSheet, TextInput, Switch,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
-import { Card, Button, ProgressRing } from '../../components/ui';
-import { calcBMI, getBMICategory, calcBMR, calcTDEE, calc1RM } from '../../lib/calculators';
+import { Button, Card, Pressable, ProgressRing, Sheet } from '../../components/ui';
+import { calcBMI, getBMICategory, calcBMR, calcTDEE, calc1RM, parseNum } from '../../lib/calculators';
+import { dayKey, relativeDay } from '../../lib/dates';
+import { confirm, toast } from '../../lib/feedback';
+import { haptics } from '../../lib/haptics';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
 
 export default function ProfileScreen() {
   const profile = useStore((s) => s.profile);
-  const updateProfile = useStore((s) => s.updateProfile);
   const measurements = useStore((s) => s.measurements);
-  const addMeasurement = useStore((s) => s.addMeasurement);
+  const deleteMeasurement = useStore((s) => s.deleteMeasurement);
+  const runningPRs = useStore((s) => s.runningPRs);
+  const settings = useStore((s) => s.runSettings);
+  const updateSettings = useStore((s) => s.updateRunSettings);
   const workouts = useStore((s) => s.workouts);
   const runs = useStore((s) => s.runs);
   const streak = useStore((s) => s.streak);
@@ -25,7 +32,23 @@ export default function ProfileScreen() {
   const [showTargets, setShowTargets] = useState(false);
   const [showMeasurements, setShowMeasurements] = useState(false);
 
-  const latestMeasurement = measurements.length > 0 ? measurements[0] : null;
+  const latest = (key: 'chest' | 'waist' | 'hips' | 'biceps' | 'thighs' | 'bodyFat') => measurements.find((m) => m[key])?.[key];
+  const body = [
+    { label: 'Chest', value: latest('chest'), unit: 'cm', icon: 'body', color: colors.brand.blue },
+    { label: 'Waist', value: latest('waist'), unit: 'cm', icon: 'resize', color: '#8B5CF6' },
+    { label: 'Hips', value: latest('hips'), unit: 'cm', icon: 'ellipse', color: colors.accent.green },
+    { label: 'Biceps', value: latest('biceps'), unit: 'cm', icon: 'fitness', color: colors.status.warning },
+    { label: 'Thighs', value: latest('thighs'), unit: 'cm', icon: 'walk', color: '#06B6D4' },
+    { label: 'Body Fat', value: latest('bodyFat'), unit: '%', icon: 'analytics', color: colors.status.error },
+  ].filter((m) => m.value);
+  const weights = measurements.filter((m) => m.weight);
+
+  const requested = useStore((s) => s.weightRequested);
+  useEffect(() => {
+    if (!requested) return;
+    useStore.setState({ weightRequested: false });
+    setShowWeightLog(true);
+  }, [requested]);
 
   const bmi = profile.currentWeight && profile.height
     ? calcBMI(profile.currentWeight, profile.height)
@@ -75,7 +98,7 @@ export default function ProfileScreen() {
         {[
           { label: 'Workouts', value: workouts.length.toString(), icon: 'barbell' as const, color: colors.accent.green },
           { label: 'Runs', value: runs.length.toString(), icon: 'footsteps' as const, color: colors.brand.blue },
-          { label: 'PRs', value: personalRecords.length.toString(), icon: 'trophy' as const, color: colors.status.warning },
+          { label: 'PRs', value: (personalRecords.length + runningPRs.length).toString(), icon: 'trophy' as const, color: colors.status.warning },
         ].map((s, i) => (
           <View key={i} style={styles.statBox}>
             <View style={[styles.statIcon, { backgroundColor: s.color + '20' }]}>
@@ -146,19 +169,12 @@ export default function ProfileScreen() {
       </View>
 
       {/* Body Measurements */}
-      {latestMeasurement && (latestMeasurement.chest || latestMeasurement.waist || latestMeasurement.hips || latestMeasurement.biceps || latestMeasurement.thighs || latestMeasurement.bodyFat) && (
+      {body.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Body Measurements</Text>
           <Card style={styles.measureCard}>
             <View style={styles.measureGrid}>
-              {[
-                { label: 'Chest', value: latestMeasurement.chest, unit: 'cm', icon: 'body', color: colors.brand.blue },
-                { label: 'Waist', value: latestMeasurement.waist, unit: 'cm', icon: 'resize', color: '#8B5CF6' },
-                { label: 'Hips', value: latestMeasurement.hips, unit: 'cm', icon: 'ellipse', color: colors.accent.green },
-                { label: 'Biceps', value: latestMeasurement.biceps, unit: 'cm', icon: 'fitness', color: colors.status.warning },
-                { label: 'Thighs', value: latestMeasurement.thighs, unit: 'cm', icon: 'walk', color: '#06B6D4' },
-                { label: 'Body Fat', value: latestMeasurement.bodyFat, unit: '%', icon: 'analytics', color: colors.status.error },
-              ].filter(m => m.value).map((m) => (
+              {body.map((m) => (
                 <View key={m.label} style={styles.measureItem}>
                   <View style={[styles.measureIconWrap, { backgroundColor: m.color + '20' }]}>
                     <Ionicons name={m.icon as keyof typeof Ionicons.glyphMap} size={16} color={m.color} />
@@ -168,36 +184,70 @@ export default function ProfileScreen() {
                 </View>
               ))}
             </View>
-            <Text style={styles.measureDate}>Last updated: {latestMeasurement.date}</Text>
           </Card>
         </>
       )}
 
       {/* Weight History */}
-      {measurements.length > 0 && (
+      {weights.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Weight History</Text>
-          {measurements.filter((m) => m.weight).slice(0, 5).map((m) => (
+          {weights.slice(0, 5).map((m) => (
             <Card key={m.id} style={styles.weightCard}>
               <View style={styles.weightRow}>
-                <Text style={styles.weightDate}>{m.date}</Text>
-                <Text style={styles.weightValue}>{m.weight} kg</Text>
+                <Text style={styles.weightDate}>{relativeDay(m.date)}</Text>
+                <View style={styles.weightRight}>
+                  <Text style={styles.weightValue}>{m.weight} kg</Text>
+                  <Pressable
+                    accessibilityLabel="Delete entry" haptic="none"
+                    onPress={() => confirm('Delete this entry?', `${m.weight} kg, ${relativeDay(m.date)}`, 'Delete', () => deleteMeasurement(m.id))}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.text.muted} />
+                  </Pressable>
+                </View>
               </View>
             </Card>
           ))}
         </>
       )}
 
+      {/* App settings */}
+      <Text style={styles.sectionTitle}>App</Text>
+      <Card style={styles.appCard}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.appLabel}>Vibration</Text>
+          <Text style={styles.appDesc}>Feel taps, splits, timers and records</Text>
+        </View>
+        <Switch
+          value={settings.haptics} accessibilityLabel="Vibration"
+          onValueChange={(v) => { updateSettings({ haptics: v }); if (v) haptics.celebrate(); }}
+          trackColor={{ false: colors.bg.elevated, true: colors.accent.green }} thumbColor="#fff"
+        />
+      </Card>
+
+      <Card style={{ ...styles.appCard, marginTop: spacing.md }}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.appLabel}>Advanced mode</Text>
+          <Text style={styles.appDesc}>Show every stat, chart and option in the app</Text>
+        </View>
+        <Switch
+          value={settings.advanced} accessibilityLabel="Advanced mode"
+          onValueChange={(v) => { haptics.select(); updateSettings({ advanced: v }); }}
+          trackColor={{ false: colors.bg.elevated, true: colors.accent.green }} thumbColor="#fff"
+        />
+      </Card>
+
       {/* Logout */}
       <Pressable
-        onPress={() => { logout(); router.replace('/(auth)/login'); }}
+        haptic="none"
+        onPress={() => confirm('Log out?', 'Your workouts and runs stay on this phone.', 'Log out', () => { logout(); router.replace('/(auth)/login'); })}
         style={styles.logoutBtn}
       >
         <Ionicons name="log-out-outline" size={20} color={colors.status.error} />
         <Text style={styles.logoutText}>Logout</Text>
       </Pressable>
 
-      <View style={{ height: 40 }} />
+      <View style={{ height: 90 }} />
 
       {/* Edit Profile Modal */}
       <EditProfileModal
@@ -252,24 +302,15 @@ function EditProfileModal({ visible, onClose }: { visible: boolean; onClose: () 
 
   const save = () => {
     updateProfile({
-      name, age: parseInt(age) || undefined, height: parseFloat(height) || undefined,
-      currentWeight: parseFloat(weight) || undefined, gender: gender as any,
-      activityLevel: activity as any,
+      name: name.trim() || profile.name, age: Math.round(parseNum(age)) || undefined, height: parseNum(height) || undefined,
+      currentWeight: parseNum(weight) || undefined, gender, activityLevel: activity,
     });
+    toast('Profile saved');
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <ScrollView style={styles.modalScroll}>
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Profile</Text>
-              <Pressable onPress={onClose}>
-                <Ionicons name="close" size={24} color={colors.text.primary} />
-              </Pressable>
-            </View>
+    <Sheet visible={visible} onClose={onClose} title="Edit profile">
 
             <InputField label="Name" value={name} onChange={setName} />
             <InputField label="Age" value={age} onChange={setAge} numeric />
@@ -313,10 +354,7 @@ function EditProfileModal({ visible, onClose }: { visible: boolean; onClose: () 
             </View>
 
             <Button title="Save" onPress={save} fullWidth style={{ marginTop: spacing.lg }} />
-          </Pressable>
-        </ScrollView>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -325,34 +363,28 @@ function WeightLogModal({ visible, onClose }: { visible: boolean; onClose: () =>
   const updateProfile = useStore((s) => s.updateProfile);
   const [weight, setWeight] = useState('');
 
-  useEffect(() => { if (visible) setWeight(''); }, [visible]);
+  const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => { if (visible) { setWeight(''); setInvalid(false); } }, [visible]);
 
   const save = () => {
-    const w = parseFloat(weight);
-    if (!w) return;
+    const w = parseNum(weight);
+    if (w < 20 || w > 400) { haptics.error(); setInvalid(true); return; }
     addMeasurement({
-      date: new Date().toISOString().split('T')[0],
+      date: dayKey(),
       weight: w,
     });
     updateProfile({ currentWeight: w });
+    toast(`Weight logged: ${w} kg`);
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Log Weight</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Log weight">
           <InputField label="Weight (kg)" value={weight} onChange={setWeight} numeric />
+          {invalid && <Text style={styles.invalid}>Enter a weight between 20 and 400 kg</Text>}
           <Button title="Save" onPress={save} fullWidth style={{ marginTop: spacing.md }} />
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -360,7 +392,7 @@ function CalculatorModal({ type, visible, onClose }: {
   type: 'bmi' | 'bmr' | '1rm'; visible: boolean; onClose: () => void;
 }) {
   const profile = useStore((s) => s.profile);
-  const [w, setW] = useState(profile.currentWeight?.toString() || '');
+  const [w, setW] = useState(type === '1rm' ? '' : profile.currentWeight?.toString() || '');
   const [h, setH] = useState(profile.height?.toString() || '');
   const [age, setAge] = useState(profile.age?.toString() || '');
   const [reps, setReps] = useState('');
@@ -369,31 +401,25 @@ function CalculatorModal({ type, visible, onClose }: {
   useEffect(() => { if (visible) setResult(null); }, [visible]);
 
   const calculate = () => {
+    const weight = parseNum(w);
+    const height = parseNum(h);
+    const years = parseNum(age);
+    const count = Math.round(parseNum(reps));
+    const ready = type === 'bmi' ? weight && height : type === 'bmr' ? weight && height && years : weight && count;
+    if (!ready) { haptics.error(); setResult('Fill in every field first'); return; }
     if (type === 'bmi') {
-      const bmi = calcBMI(parseFloat(w), parseFloat(h));
+      const bmi = calcBMI(weight, height);
       setResult(`BMI: ${bmi} (${getBMICategory(bmi)})`);
     } else if (type === 'bmr') {
-      const bmr = calcBMR(parseFloat(w), parseFloat(h), parseInt(age), profile.gender || 'male');
-      const tdee = calcTDEE(bmr, profile.activityLevel || 'moderate');
-      setResult(`BMR: ${bmr} kcal/day\nTDEE: ${tdee} kcal/day`);
+      const bmr = calcBMR(weight, height, years, profile.gender || 'male');
+      setResult(`BMR: ${bmr} kcal/day\nTDEE: ${calcTDEE(bmr, profile.activityLevel || 'moderate')} kcal/day`);
     } else {
-      const orm = calc1RM(parseFloat(w), parseInt(reps));
-      setResult(`Estimated 1RM: ${orm} kg`);
+      setResult(`Estimated 1RM: ${calc1RM(weight, count)} kg`);
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              {type === 'bmi' ? 'BMI Calculator' : type === 'bmr' ? 'BMR/TDEE Calculator' : '1RM Calculator'}
-            </Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title={type === 'bmi' ? 'BMI calculator' : type === 'bmr' ? 'BMR & TDEE calculator' : '1RM calculator'}>
 
           {(type === 'bmi' || type === 'bmr') && (
             <>
@@ -418,9 +444,7 @@ function CalculatorModal({ type, visible, onClose }: {
               </Text>
             </Card>
           )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -445,39 +469,31 @@ function TargetsModal({ visible, onClose }: { visible: boolean; onClose: () => v
 
   const save = () => {
     updateProfile({
-      calorieTarget: parseInt(cals) || 2200,
-      proteinTarget: parseInt(protein) || 150,
-      carbTarget: parseInt(carbs) || 250,
-      fatTarget: parseInt(fat) || 70,
-      waterTarget: parseInt(water) || 3000,
+      calorieTarget: Math.round(parseNum(cals)) || profile.calorieTarget,
+      proteinTarget: Math.round(parseNum(protein)) || profile.proteinTarget,
+      carbTarget: Math.round(parseNum(carbs)) || profile.carbTarget,
+      fatTarget: Math.round(parseNum(fat)) || profile.fatTarget,
+      waterTarget: Math.round(parseNum(water)) || profile.waterTarget,
     });
+    toast('Targets updated');
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Daily Targets</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Daily targets">
           <InputField label="Calories (kcal)" value={cals} onChange={setCals} numeric />
           <InputField label="Protein (g)" value={protein} onChange={setProtein} numeric />
           <InputField label="Carbs (g)" value={carbs} onChange={setCarbs} numeric />
           <InputField label="Fat (g)" value={fat} onChange={setFat} numeric />
           <InputField label="Water (ml)" value={water} onChange={setWater} numeric />
           <Button title="Save Targets" onPress={save} fullWidth style={{ marginTop: spacing.md }} />
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
 function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const addMeasurement = useStore((s) => s.addMeasurement);
+  const updateProfile = useStore((s) => s.updateProfile);
   const [chest, setChest] = useState('');
   const [waist, setWaist] = useState('');
   const [hips, setHips] = useState('');
@@ -495,31 +511,19 @@ function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose
   }, [visible]);
 
   const save = () => {
-    const m: Record<string, number | undefined> = {};
-    if (chest) m.chest = parseFloat(chest);
-    if (waist) m.waist = parseFloat(waist);
-    if (hips) m.hips = parseFloat(hips);
-    if (biceps) m.biceps = parseFloat(biceps);
-    if (thighs) m.thighs = parseFloat(thighs);
-    if (bodyFat) m.bodyFat = parseFloat(bodyFat);
-    if (weight) m.weight = parseFloat(weight);
-    if (Object.keys(m).length === 0) return;
-    addMeasurement({ date: new Date().toISOString().split('T')[0], ...m } as any);
-    setChest(''); setWaist(''); setHips(''); setBiceps(''); setThighs(''); setBodyFat(''); setWeight('');
+    const fields = { chest, waist, hips, biceps, thighs, bodyFat, weight };
+    const m = Object.fromEntries(
+      Object.entries(fields).map(([key, text]) => [key, parseNum(text)]).filter(([, n]) => n),
+    ) as Partial<Record<keyof typeof fields, number>>;
+    if (Object.keys(m).length === 0) { haptics.error(); return; }
+    addMeasurement({ date: dayKey(), ...m });
+    if (m.weight) updateProfile({ currentWeight: m.weight });
+    toast('Measurements saved');
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <ScrollView style={styles.modalScroll}>
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Body Measurements</Text>
-              <Pressable onPress={onClose}>
-                <Ionicons name="close" size={24} color={colors.text.primary} />
-              </Pressable>
-            </View>
+    <Sheet visible={visible} onClose={onClose} title="Body measurements">
 
             <Text style={styles.measureHint}>Enter any measurements you want to track</Text>
 
@@ -550,10 +554,7 @@ function BodyMeasurementsModal({ visible, onClose }: { visible: boolean; onClose
             <InputField label="Weight (kg)" value={weight} onChange={setWeight} numeric />
 
             <Button title="Save Measurements" onPress={save} fullWidth style={{ marginTop: spacing.lg }} />
-          </Pressable>
-        </ScrollView>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -567,7 +568,7 @@ function InputField({ label, value, onChange, numeric }: {
         style={styles.textInput}
         value={value}
         onChangeText={onChange}
-        keyboardType={numeric ? 'numeric' : 'default'}
+        keyboardType={numeric ? 'decimal-pad' : 'default'}
         placeholderTextColor={colors.text.muted}
       />
     </View>
@@ -665,6 +666,11 @@ const styles = StyleSheet.create({
   weightRow: { flexDirection: 'row', justifyContent: 'space-between' },
   weightDate: { fontSize: fontSize.sm, color: colors.text.muted },
   weightValue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: colors.text.primary },
+  weightRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  appCard: { flexDirection: 'row', alignItems: 'center' },
+  appLabel: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
+  appDesc: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: 2 },
+  invalid: { fontSize: fontSize.sm, color: colors.status.error },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -678,21 +684,6 @@ const styles = StyleSheet.create({
   logoutText: { fontSize: fontSize.md, color: colors.status.error, fontWeight: fontWeight.semibold },
 
   // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalScroll: { maxHeight: '90%' },
-  modalContent: {
-    backgroundColor: colors.bg.primary,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.lg,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  modalTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary },
   inputGroup: { marginBottom: spacing.md },
   inputLabel: { fontSize: fontSize.sm, color: colors.text.muted, marginBottom: spacing.xs },
   textInput: {
@@ -733,7 +724,6 @@ const styles = StyleSheet.create({
   },
   measureValue: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.primary },
   measureLabel: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
-  measureDate: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginTop: spacing.sm },
   measureHint: { fontSize: fontSize.sm, color: colors.text.muted, marginBottom: spacing.lg },
   measureFormRow: { flexDirection: 'row', gap: spacing.md },
   measureFormItem: { flex: 1 },

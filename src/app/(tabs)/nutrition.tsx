@@ -1,14 +1,20 @@
-import React, { useState, useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Modal } from 'react-native';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import {
+  View, Text, ScrollView, StyleSheet, TextInput,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
-import { Card, ProgressRing, MacroBar, SearchBar } from '../../components/ui';
-import { commonFoods, searchFoodsLocal, getFoodsByCategory, FOOD_CATEGORIES } from '../../data/foods';
+import { Button, Card, MacroBar, NumberInput, Pressable, ProgressRing, SearchBar, Sheet } from '../../components/ui';
+import { commonFoods, getFoodsByCategory, FOOD_CATEGORIES } from '../../data/foods';
 import { searchUSDA } from '../../lib/api/food';
-import { FoodItem, MealType, MealEntry } from '../../lib/types';
+import { FoodItem, MealType } from '../../lib/types';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
+import { parseNum } from '../../lib/calculators';
+import { relativeDay, shiftDay, useToday } from '../../lib/dates';
+import { toast } from '../../lib/feedback';
+import { haptics } from '../../lib/haptics';
 import { format } from 'date-fns';
 
 const mealTypes: { key: MealType; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
@@ -18,13 +24,20 @@ const mealTypes: { key: MealType; label: string; icon: keyof typeof Ionicons.gly
   { key: 'snack', label: 'Snack', icon: 'cafe', color: '#8B5CF6' },
 ];
 
+function mealForNow(): MealType {
+  const h = new Date().getHours();
+  return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snack' : 'dinner';
+}
+
 export default function NutritionScreen() {
   const profile = useStore((s) => s.profile);
   const meals = useStore((s) => s.meals);
   const addMealEntry = useStore((s) => s.addMealEntry);
   const removeMealEntry = useStore((s) => s.removeMealEntry);
 
-  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const today = useToday();
+  const [daysBack, setDaysBack] = useState(0);
+  const todayStr = shiftDay(today, -daysBack);
   const todayMeals = meals[todayStr] || [];
 
   const addWater = useStore((s) => s.addWater);
@@ -37,6 +50,14 @@ export default function NutritionScreen() {
   const [showWaterModal, setShowWaterModal] = useState(false);
   const [customWater, setCustomWater] = useState('');
 
+  const requested = useStore((s) => s.foodRequested);
+  useEffect(() => {
+    if (!requested) return;
+    useStore.setState({ foodRequested: false });
+    setDaysBack(0);
+    setAddingMeal(mealForNow());
+  }, [requested]);
+
   const totalCals = todayMeals.reduce((s, m) => s + m.foodItem.calories * m.servings, 0);
   const totalProtein = todayMeals.reduce((s, m) => s + m.foodItem.protein * m.servings, 0);
   const totalCarbs = todayMeals.reduce((s, m) => s + m.foodItem.carbs * m.servings, 0);
@@ -46,7 +67,7 @@ export default function NutritionScreen() {
   const todayWaterEntries = waterEntries[todayStr] || [];
   const waterPct = profile.waterTarget > 0 ? Math.min(todayWater / profile.waterTarget, 1) : 0;
 
-  const remainingCals = Math.max(0, profile.calorieTarget - totalCals);
+  const remainingCals = Math.round(Math.max(0, profile.calorieTarget - totalCals));
   const remainingProtein = Math.max(0, profile.proteinTarget - totalProtein);
   const remainingCarbs = Math.max(0, profile.carbTarget - totalCarbs);
   const remainingFat = Math.max(0, profile.fatTarget - totalFat);
@@ -72,11 +93,42 @@ export default function NutritionScreen() {
       time: new Date().toISOString(),
     });
     setAddingMeal(null);
+    haptics.success();
+    const added = useStore.getState().meals[todayStr];
+    const id = added[added.length - 1].id;
+    toast(`${food.name} added to ${mealType}`, { label: 'Undo', onPress: () => removeMealEntry(todayStr, id) });
+  };
+
+  const drink = (ml: number) => {
+    addWater(ml, todayStr);
+    if (todayWater < profile.waterTarget && todayWater + ml >= profile.waterTarget) {
+      haptics.celebrate();
+      toast('Water goal reached for the day');
+    }
+  };
+
+  const remove = (id: string, name: string) => {
+    const entry = todayMeals.find((m) => m.id === id);
+    removeMealEntry(todayStr, id);
+    if (entry) toast(`${name} removed`, { label: 'Undo', onPress: () => addMealEntry(entry) });
   };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.screenTitle}>Nutrition</Text>
+
+      <View style={styles.dayRow}>
+        <Pressable haptic="select" onPress={() => setDaysBack(daysBack + 1)} style={styles.dayBtn} accessibilityLabel="Previous day">
+          <Ionicons name="chevron-back" size={20} color={colors.text.primary} />
+        </Pressable>
+        <Text style={styles.dayText}>{relativeDay(todayStr, today)}</Text>
+        <Pressable
+          haptic="select" disabled={daysBack === 0} onPress={() => setDaysBack(daysBack - 1)}
+          style={[styles.dayBtn, daysBack === 0 && { opacity: 0.3 }]} accessibilityLabel="Next day"
+        >
+          <Ionicons name="chevron-forward" size={20} color={colors.text.primary} />
+        </Pressable>
+      </View>
 
       {/* Daily Summary */}
       <Card style={styles.summaryCard}>
@@ -88,7 +140,7 @@ export default function NutritionScreen() {
             color={totalCals > profile.calorieTarget ? colors.status.error : colors.accent.green}
             value={`${Math.round(totalCals)}`}
             label="kcal eaten"
-            sublabel={`${Math.max(profile.calorieTarget - totalCals, 0)} left`}
+            sublabel={`${remainingCals} left`}
           />
           <View style={styles.macroSummary}>
             <MacroBar label="Protein" current={totalProtein} target={profile.proteinTarget} color={colors.macro.protein} />
@@ -101,7 +153,7 @@ export default function NutritionScreen() {
       {/* Quick Actions */}
       <View style={styles.quickRow}>
         <Pressable
-          onPress={() => router.push('/food/barcode')}
+          onPress={() => router.push({ pathname: '/food/barcode', params: { date: todayStr } })}
           style={({ pressed }) => [styles.quickBtn, pressed && { opacity: 0.85 }]}
         >
           <Ionicons name="barcode" size={20} color={colors.status.info} />
@@ -133,7 +185,7 @@ export default function NutritionScreen() {
                 </View>
                 <View>
                   <Text style={styles.mealTitle}>{label}</Text>
-                  <Text style={styles.mealCals}>{mealCals} kcal</Text>
+                  <Text style={styles.mealCals}>{Math.round(mealCals)} kcal</Text>
                 </View>
               </View>
               <Ionicons name="add-circle" size={28} color={color} />
@@ -144,14 +196,14 @@ export default function NutritionScreen() {
                 <View style={styles.entryInfo}>
                   <Text style={styles.entryName}>{entry.foodItem.name}</Text>
                   <Text style={styles.entryMeta}>
-                    {entry.servings > 1 ? `${entry.servings}x ` : ''}
+                    {entry.servings !== 1 ? `${Math.round(entry.servings * 100) / 100}x ` : ''}
                     {Math.round(entry.foodItem.calories * entry.servings)} kcal &middot;{' '}
                     P:{Math.round(entry.foodItem.protein * entry.servings)}g{' '}
                     C:{Math.round(entry.foodItem.carbs * entry.servings)}g{' '}
                     F:{Math.round(entry.foodItem.fat * entry.servings)}g
                   </Text>
                 </View>
-                <Pressable onPress={() => removeMealEntry(todayStr, entry.id)}>
+                <Pressable onPress={() => remove(entry.id, entry.foodItem.name)} accessibilityLabel={`Remove ${entry.foodItem.name}`}>
                   <Ionicons name="close-circle" size={20} color={colors.text.muted} />
                 </Pressable>
               </View>
@@ -183,7 +235,7 @@ export default function NutritionScreen() {
         </View>
         <View style={styles.waterBtnRow}>
           {[150, 250, 500, 750].map((ml) => (
-            <Pressable key={ml} onPress={() => addWater(ml)} style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
+            <Pressable key={ml} onPress={() => drink(ml)} haptic="medium" style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
               <Ionicons name="water-outline" size={14} color={colors.brand.blue} />
               <Text style={styles.waterQuickText}>{ml}ml</Text>
             </Pressable>
@@ -210,7 +262,7 @@ export default function NutritionScreen() {
           <View style={styles.suggestHeader}>
             <View style={styles.suggestLeft}>
               <Ionicons name="bulb" size={18} color={colors.status.warning} />
-              <Text style={styles.suggestTitle}>AI Meal Suggestions</Text>
+              <Text style={styles.suggestTitle}>Fits your targets</Text>
             </View>
             <Text style={styles.suggestSub}>{remainingCals} kcal left</Text>
           </View>
@@ -220,7 +272,7 @@ export default function NutritionScreen() {
           {mealSuggestions.map((food) => (
             <Pressable
               key={food.id}
-              onPress={() => handleAddFood(food, 'snack')}
+              onPress={() => handleAddFood(food, mealForNow())}
               style={({ pressed }) => [styles.suggestItem, pressed && { backgroundColor: colors.bg.elevated }]}
             >
               <View style={styles.suggestInfo}>
@@ -235,7 +287,7 @@ export default function NutritionScreen() {
         </Card>
       )}
 
-      <View style={{ height: 40 }} />
+      <View style={{ height: 90 }} />
 
       {/* Food Search Modal */}
       {addingMeal && (
@@ -252,23 +304,15 @@ export default function NutritionScreen() {
         <ManualEntryModal
           visible={true}
           onClose={() => setShowManual(false)}
-          onSave={(food) => {
-            handleAddFood(food, 'snack');
+          onSave={(food, meal) => {
+            handleAddFood(food, meal);
             setShowManual(false);
           }}
         />
       )}
 
       {/* Water Details Modal */}
-      <Modal visible={showWaterModal} animationType="slide" transparent onRequestClose={() => setShowWaterModal(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowWaterModal(false)}>
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Water Intake</Text>
-              <Pressable onPress={() => setShowWaterModal(false)}>
-                <Ionicons name="close" size={24} color={colors.text.primary} />
-              </Pressable>
-            </View>
+      <Sheet visible={showWaterModal} onClose={() => setShowWaterModal(false)} title="Water intake">
 
             <View style={{ alignItems: 'center', marginBottom: spacing.lg }}>
               <Text style={{ fontSize: fontSize.xxxl, fontWeight: fontWeight.bold, color: colors.brand.blue }}>
@@ -291,7 +335,7 @@ export default function NutritionScreen() {
             </Text>
             <View style={styles.waterBtnRow}>
               {[150, 250, 500, 750].map((ml) => (
-                <Pressable key={ml} onPress={() => addWater(ml)} style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
+                <Pressable key={ml} onPress={() => drink(ml)} haptic="medium" style={({ pressed }) => [styles.waterQuickBtn, pressed && { opacity: 0.7 }]}>
                   <Ionicons name="water-outline" size={14} color={colors.brand.blue} />
                   <Text style={styles.waterQuickText}>{ml}ml</Text>
                 </Pressable>
@@ -309,8 +353,8 @@ export default function NutritionScreen() {
               />
               <Pressable
                 onPress={() => {
-                  const ml = parseInt(customWater);
-                  if (ml > 0) { addWater(ml); setCustomWater(''); }
+                  const ml = Math.round(parseNum(customWater));
+                  if (ml > 0) { drink(ml); setCustomWater(''); }
                 }}
                 style={{ backgroundColor: colors.brand.blue, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg }}
               >
@@ -321,7 +365,7 @@ export default function NutritionScreen() {
             {todayWaterEntries.length > 0 && (
               <>
                 <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.secondary, marginTop: spacing.xl, marginBottom: spacing.sm }}>
-                  Today's Log
+                  Log
                 </Text>
                 {todayWaterEntries.slice().reverse().map((e) => (
                   <View key={e.id} style={styles.waterEntryRow}>
@@ -334,9 +378,7 @@ export default function NutritionScreen() {
                 ))}
               </>
             )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      </Sheet>
     </ScrollView>
   );
 }
@@ -349,24 +391,33 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
   const [results, setResults] = useState<FoodItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [tab, setTab] = useState<'local' | 'search'>('local');
-  const [servings, setServings] = useState<Record<string, string>>({});
+  const [servings, setServings] = useState<Record<string, number>>({});
+  const customFoods = useStore((s) => s.customFoods);
   const [category, setCategory] = useState<string>('All');
 
+  const [failed, setFailed] = useState(false);
+  const latestQuery = useRef('');
+
   const handleSearch = async () => {
-    if (!query.trim()) return;
+    const q = query.trim();
+    if (!q || tab === 'local') return;
+    await searchOnline(q);
+  };
+
+  const searchOnline = async (q: string) => {
+    latestQuery.current = q;
     setSearching(true);
-    if (tab === 'local') {
-      setResults(searchFoodsLocal(query));
-      setSearching(false);
-    } else {
-      const r = await searchUSDA(query);
-      setResults(r);
-      setSearching(false);
-    }
+    setFailed(false);
+    const found = await searchUSDA(q);
+    if (latestQuery.current !== q) return;
+    setSearching(false);
+    setFailed(found === null);
+    setResults(found ?? []);
   };
 
   const getLocalResults = () => {
-    let foods = category === 'All' ? commonFoods : getFoodsByCategory(category);
+    let foods = category === 'All' ? [...customFoods, ...commonFoods]
+      : category === 'My Foods' ? customFoods : getFoodsByCategory(category);
     if (query) {
       const q = query.toLowerCase();
       foods = foods.filter(
@@ -380,17 +431,7 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
   const localResults = getLocalResults();
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              Add to {mealType.charAt(0).toUpperCase() + mealType.slice(1)}
-            </Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title={`Add to ${mealType}`} tall>
 
           <SearchBar
             value={query}
@@ -407,10 +448,10 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
               <Text style={[styles.tabText, tab === 'local' && styles.tabTextActive]}>Common</Text>
             </Pressable>
             <Pressable
-              onPress={() => { setTab('search'); if (query) handleSearch(); }}
+              onPress={() => { setTab('search'); if (query.trim()) searchOnline(query.trim()); }}
               style={[styles.tab, tab === 'search' && styles.tabActive]}
             >
-              <Text style={[styles.tabText, tab === 'search' && styles.tabTextActive]}>USDA Search</Text>
+              <Text style={[styles.tabText, tab === 'search' && styles.tabTextActive]}>Online search</Text>
             </Pressable>
           </View>
 
@@ -421,9 +462,10 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
               style={{ flexGrow: 0, flexShrink: 0, height: 36 }}
               contentContainerStyle={styles.categoryRow}
             >
-              {FOOD_CATEGORIES.map((cat) => {
+              {(customFoods.length ? ['All', 'My Foods', ...FOOD_CATEGORIES.slice(1)] : [...FOOD_CATEGORIES]).map((cat) => {
                 const isActive = category === cat;
-                const count = cat === 'All' ? commonFoods.length : getFoodsByCategory(cat).length;
+                const count = cat === 'All' ? commonFoods.length + customFoods.length
+                  : cat === 'My Foods' ? customFoods.length : getFoodsByCategory(cat).length;
                 return (
                   <Pressable
                     key={cat}
@@ -442,11 +484,11 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
             </ScrollView>
           )}
 
-          <ScrollView style={styles.foodList}>
+          <ScrollView style={styles.foodList} keyboardShouldPersistTaps="handled">
             {(tab === 'local' ? localResults : results).map((food) => (
               <Pressable
                 key={food.id}
-                onPress={() => onSelect(food, mealType, parseFloat(servings[food.id] || '1') || 1)}
+                onPress={() => onSelect(food, mealType, servings[food.id] || 1)}
                 style={({ pressed }) => [styles.foodItem, pressed && { backgroundColor: colors.bg.elevated }]}
               >
                 <View style={styles.foodInfo}>
@@ -463,12 +505,9 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
                   </Text>
                 </View>
                 <View style={styles.servingInput}>
-                  <TextInput
-                    style={styles.servingField}
-                    value={servings[food.id] || '1'}
-                    onChangeText={(t) => setServings({ ...servings, [food.id]: t })}
-                    keyboardType="numeric"
-                    onPressIn={(e) => e.stopPropagation()}
+                  <NumberInput
+                    style={styles.servingField} accessibilityLabel="Servings"
+                    value={servings[food.id] ?? 1} onChange={(n) => setServings({ ...servings, [food.id]: n })}
                   />
                   <Ionicons name="add-circle" size={24} color={colors.accent.green} />
                 </View>
@@ -477,54 +516,48 @@ function FoodSearchModal({ visible, mealType, onClose, onSelect }: {
             {tab === 'local' && localResults.length === 0 && (
               <Text style={styles.emptyText}>No foods found. Try a different search or category.</Text>
             )}
-            {tab === 'search' && results.length === 0 && !searching && query && (
-              <Text style={styles.emptyText}>No results. Try a different search term.</Text>
+            {tab === 'search' && results.length === 0 && !searching && (
+              <Text style={styles.emptyText}>
+                {failed ? 'Online search is unavailable right now. Try again in a while, or use Manual Entry.'
+                  : latestQuery.current ? 'No results. Try a different word.' : 'Type a food and press search on your keyboard.'}
+              </Text>
             )}
             {searching && <Text style={styles.emptyText}>Searching...</Text>}
           </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
 function ManualEntryModal({ visible, onClose, onSave }: {
-  visible: boolean; onClose: () => void; onSave: (food: FoodItem) => void;
+  visible: boolean; onClose: () => void; onSave: (food: FoodItem, meal: MealType) => void;
 }) {
   const [name, setName] = useState('');
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
   const [fat, setFat] = useState('');
+  const [meal, setMeal] = useState<MealType>(mealForNow());
   const addCustomFood = useStore((s) => s.addCustomFood);
 
   const handleSave = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || !parseNum(calories)) { haptics.error(); toast('Add a name and calories first'); return; }
     const food: FoodItem = {
       id: 'custom_' + Date.now(),
       name: name.trim(),
       servingSize: 1,
       servingUnit: 'serving',
-      calories: parseFloat(calories) || 0,
-      protein: parseFloat(protein) || 0,
-      carbs: parseFloat(carbs) || 0,
-      fat: parseFloat(fat) || 0,
+      calories: parseNum(calories),
+      protein: parseNum(protein),
+      carbs: parseNum(carbs),
+      fat: parseNum(fat),
       isCustom: true,
     };
     addCustomFood(food);
-    onSave(food);
+    onSave(food, meal);
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Manual Entry</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Manual entry">
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Food Name</Text>
@@ -571,12 +604,15 @@ function ManualEntryModal({ visible, onClose, onSave }: {
             ))}
           </View>
 
-          <Pressable onPress={handleSave} style={styles.saveBtn}>
-            <Text style={styles.saveBtnText}>Add Food</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          <View style={styles.mealChips}>
+            {mealTypes.map((m) => (
+              <Pressable key={m.key} haptic="select" onPress={() => setMeal(m.key)} style={[styles.categoryChip, meal === m.key && styles.categoryChipActive]}>
+                <Text style={[styles.categoryText, meal === m.key && styles.categoryTextActive]}>{m.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Button title="Add food" size="lg" onPress={handleSave} fullWidth style={{ marginTop: spacing.lg }} />
+    </Sheet>
   );
 }
 
@@ -606,6 +642,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   quickBtnText: { fontSize: fontSize.sm, color: colors.text.secondary, fontWeight: fontWeight.medium },
+  dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -spacing.md, marginBottom: spacing.lg },
+  dayBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bg.card, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
+  mealChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   mealCard: { marginBottom: spacing.md },
   mealHeader: {
     flexDirection: 'row',
@@ -637,21 +677,6 @@ const styles = StyleSheet.create({
   entryMeta: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
 
   // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalContent: {
-    backgroundColor: colors.bg.primary,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.lg,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  modalTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary },
   tabRow: { flexDirection: 'row', marginVertical: spacing.md, gap: spacing.sm },
   tab: {
     flex: 1,
@@ -734,14 +759,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border.subtle,
   },
   inputRow: { flexDirection: 'row', gap: spacing.md },
-  saveBtn: {
-    backgroundColor: colors.accent.green,
-    borderRadius: radius.md,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-    marginTop: spacing.md,
-  },
-  saveBtnText: { color: colors.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md },
 
   // Water Tracking
   waterCard: { marginBottom: spacing.md, marginTop: spacing.md },

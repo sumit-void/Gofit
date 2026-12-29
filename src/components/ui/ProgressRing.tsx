@@ -1,7 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, fontSize, fontWeight } from '../../lib/theme';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 interface ProgressRingProps {
   progress: number;
@@ -23,7 +25,12 @@ export function ProgressRing({
   const r = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * r;
   const clampedProgress = Math.min(Math.max(progress, 0), 1);
-  const strokeDashoffset = circumference * (1 - clampedProgress);
+  const filled = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(filled, {
+      toValue: clampedProgress, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start();
+  }, [clampedProgress]);
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -36,7 +43,7 @@ export function ProgressRing({
           strokeWidth={strokeWidth}
           fill="none"
         />
-        <Circle
+        <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -44,7 +51,7 @@ export function ProgressRing({
           strokeWidth={strokeWidth}
           fill="none"
           strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
+          strokeDashoffset={filled.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] })}
           strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />

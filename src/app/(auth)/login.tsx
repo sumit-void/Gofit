@@ -1,177 +1,73 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '../../components/ui';
+import { parseNum } from '../../lib/calculators';
 import { useStore } from '../../lib/store';
-import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
+import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
 
 export default function LoginScreen() {
+  const insets = useSafeAreaInsets();
   const login = useStore((s) => s.login);
+  const profile = useStore((s) => s.profile);
+  const updateProfile = useStore((s) => s.updateProfile);
+  const [name, setName] = useState(profile.name === 'Athlete' ? '' : profile.name);
+  const [weight, setWeight] = useState(profile.currentWeight?.toString() ?? '');
 
-  const handleLogin = (mode: 'guest' | 'google') => {
-    login(mode);
+  const start = () => {
+    updateProfile({ name: name.trim() || 'Athlete', currentWeight: parseNum(weight) || undefined });
+    login();
     router.replace('/(tabs)');
   };
 
   return (
-    <LinearGradient
-      colors={['#09090B', '#0F1A12', '#09090B']}
-      style={styles.container}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-    >
-      <View style={styles.content}>
-        <View style={styles.logoSection}>
-          <LinearGradient
-            colors={[colors.accent.green, colors.accent.greenDark]}
-            style={styles.logoCircle}
-          >
-            <Ionicons name="fitness" size={48} color="#fff" />
+    <LinearGradient colors={['#0F2A19', colors.bg.primary, colors.bg.primary]} style={styles.root}>
+      <KeyboardAvoidingView behavior="padding" style={styles.root}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.huge, paddingBottom: insets.bottom + spacing.xxl }]}
+        >
+          <LinearGradient colors={[colors.accent.green, colors.accent.greenDark]} style={styles.logo}>
+            <Ionicons name="fitness" size={36} color="#fff" />
           </LinearGradient>
-          <Text style={styles.appName}>GoFit</Text>
-          <Text style={styles.tagline}>Your Complete Fitness Companion</Text>
-        </View>
+          <Text style={styles.title}>Welcome to GoFit</Text>
+          <Text style={styles.sub}>Runs, workouts and food in one place. No account needed.</Text>
 
-        <View style={styles.features}>
-          {[
-            { icon: 'barbell' as const, text: 'Track gym workouts & PRs' },
-            { icon: 'footsteps' as const, text: 'GPS run tracking with pace' },
-            { icon: 'nutrition' as const, text: 'Nutrition & macro tracking' },
-            { icon: 'barcode' as const, text: 'Barcode food scanner' },
-          ].map((f, i) => (
-            <View key={i} style={styles.featureRow}>
-              <View style={styles.featureIcon}>
-                <Ionicons name={f.icon} size={18} color={colors.accent.green} />
-              </View>
-              <Text style={styles.featureText}>{f.text}</Text>
-            </View>
-          ))}
-        </View>
+          <Text style={styles.label}>What should we call you?</Text>
+          <TextInput
+            style={styles.input} value={name} onChangeText={setName} placeholder="Your first name"
+            placeholderTextColor={colors.text.muted} autoCapitalize="words" returnKeyType="next"
+          />
+          <Text style={styles.label}>Your weight in kg (optional)</Text>
+          <TextInput
+            style={styles.input} value={weight} onChangeText={setWeight} placeholder="70"
+            placeholderTextColor={colors.text.muted} keyboardType="decimal-pad"
+          />
+          <Text style={styles.hint}>Used to work out calories burned.</Text>
 
-        <View style={styles.buttons}>
-          <Pressable
-            onPress={() => handleLogin('google')}
-            style={({ pressed }) => [styles.googleBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="logo-google" size={20} color="#fff" />
-            <Text style={styles.googleText}>Continue with Google</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleLogin('guest')}
-            style={({ pressed }) => [styles.guestBtn, pressed && styles.pressed]}
-          >
-            <LinearGradient
-              colors={[colors.accent.green, colors.accent.greenDark]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.guestGradient}
-            >
-              <Ionicons name="flash" size={20} color={colors.text.inverse} />
-              <Text style={styles.guestText}>Quick Start as Guest</Text>
-            </LinearGradient>
-          </Pressable>
-        </View>
-
-        <Text style={styles.disclaimer}>
-          Free forever. Your data stays on your device.
-        </Text>
-      </View>
+          <View style={{ flex: 1, minHeight: spacing.xxxl }} />
+          <Button title="Get started" size="lg" onPress={start} fullWidth />
+          <Text style={styles.privacy}>Your workouts, runs and meals are stored on this phone.</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.xxl,
+  root: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: spacing.xxl },
+  logo: { width: 68, height: 68, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl },
+  title: { fontSize: fontSize.xxxl, fontWeight: fontWeight.black, color: colors.text.primary },
+  sub: { fontSize: fontSize.md, lineHeight: 22, color: colors.text.secondary, marginTop: spacing.sm, marginBottom: spacing.lg },
+  label: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.secondary, marginTop: spacing.xl, marginBottom: spacing.sm },
+  input: {
+    backgroundColor: colors.bg.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border.default,
+    padding: spacing.lg, fontSize: fontSize.lg, color: colors.text.primary,
   },
-  logoSection: { alignItems: 'center', marginBottom: spacing.huge },
-  logoCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  appName: {
-    fontSize: fontSize.display,
-    fontWeight: fontWeight.black,
-    color: colors.text.primary,
-    letterSpacing: -1,
-  },
-  tagline: {
-    fontSize: fontSize.md,
-    color: colors.text.muted,
-    marginTop: spacing.xs,
-  },
-  features: {
-    width: '100%',
-    maxWidth: 320,
-    marginBottom: spacing.huge,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  featureIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
-    backgroundColor: colors.accent.greenBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  featureText: {
-    fontSize: fontSize.md,
-    color: colors.text.secondary,
-  },
-  buttons: {
-    width: '100%',
-    maxWidth: 320,
-    gap: spacing.md,
-  },
-  googleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bg.card,
-    borderRadius: radius.md,
-    paddingVertical: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border.default,
-    gap: spacing.sm,
-  },
-  googleText: {
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.semibold,
-    color: colors.text.primary,
-  },
-  guestBtn: { borderRadius: radius.md, overflow: 'hidden' },
-  guestGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.lg,
-    gap: spacing.sm,
-  },
-  guestText: {
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.semibold,
-    color: colors.text.inverse,
-  },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  disclaimer: {
-    fontSize: fontSize.xs,
-    color: colors.text.muted,
-    marginTop: spacing.xxl,
-    textAlign: 'center',
-  },
+  hint: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: spacing.sm },
+  privacy: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginTop: spacing.lg },
 });

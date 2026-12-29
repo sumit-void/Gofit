@@ -15,7 +15,7 @@ export const colors = {
   text: {
     primary: '#FAFAFA',
     secondary: '#A1A1AA',
-    muted: '#71717A',
+    muted: '#8F8F9A',
     inverse: '#09090B',
   },
   accent: {

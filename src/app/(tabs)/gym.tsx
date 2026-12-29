@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  View, Text, ScrollView, StyleSheet, Pressable, TextInput, Modal, Alert,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useStore } from '../../lib/store';
-import { Card, Button, SearchBar } from '../../components/ui';
+import { ActivityResult, useStore } from '../../lib/store';
+import { Button, Card, Confetti, NumberInput, Pressable, RestTimer, SearchBar, Sheet } from '../../components/ui';
 import { exercises, muscleGroupLabels, searchExercises } from '../../data/exercises';
-import { WorkoutExercise, WorkoutSet, WorkoutTemplate } from '../../lib/types';
+import { Workout, WorkoutSet, WorkoutTemplate } from '../../lib/types';
 import { formatDuration } from '../../lib/calculators';
+import { relativeDay } from '../../lib/dates';
+import { confirm, toast } from '../../lib/feedback';
+import { haptics } from '../../lib/haptics';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
 
 const defaultTemplates: WorkoutTemplate[] = [
@@ -61,12 +62,16 @@ export default function GymScreen() {
   const startWorkout = useStore((s) => s.startWorkout);
   const saveTemplate = useStore((s) => s.saveTemplate);
 
+  const deleteTemplate = useStore((s) => s.deleteTemplate);
   const [showCreateTemplate, setShowCreateTemplate] = useState(false);
+  const [result, setResult] = useState<ActivityResult | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const openWorkout = workouts.find((w) => w.id === (result?.id ?? detailId));
 
   const allTemplates = [...defaultTemplates.filter((d) => !templates.find((t) => t.id === d.id)), ...templates];
 
   if (activeWorkout) {
-    return <ActiveWorkoutView />;
+    return <ActiveWorkoutView onFinished={setResult} />;
   }
 
   return (
@@ -75,6 +80,7 @@ export default function GymScreen() {
 
       {/* Quick Start */}
       <Pressable
+        haptic="heavy"
         onPress={() => startWorkout('Quick Workout')}
         style={({ pressed }) => [pressed && { opacity: 0.9 }]}
       >
@@ -98,7 +104,9 @@ export default function GymScreen() {
         {allTemplates.map((t) => (
           <Pressable
             key={t.id}
+            haptic="heavy"
             onPress={() => startWorkout(t.name, t)}
+            onLongPress={t.id.startsWith('custom_') ? () => confirm(`Delete ${t.name}?`, 'Past workouts are kept.', 'Delete', () => deleteTemplate(t.id)) : undefined}
             style={({ pressed }) => [styles.templateCard, pressed && { opacity: 0.85 }]}
           >
             <View style={[styles.templateIcon, { backgroundColor: t.color + '20' }]}>
@@ -124,8 +132,8 @@ export default function GymScreen() {
       {workouts.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>History</Text>
-          {workouts.slice(0, 10).map((w) => (
-            <Card key={w.id} style={styles.historyCard}>
+          {workouts.slice(0, 20).map((w) => (
+            <Card key={w.id} style={styles.historyCard} onPress={() => setDetailId(w.id)}>
               <View style={styles.historyRow}>
                 <View>
                   <Text style={styles.historyName}>{w.name}</Text>
@@ -137,7 +145,7 @@ export default function GymScreen() {
                     )}
                   </Text>
                 </View>
-                <Text style={styles.historyDate}>{w.date}</Text>
+                <Text style={styles.historyDate}>{relativeDay(w.date)}</Text>
               </View>
               {w.exercises.slice(0, 3).map((e) => (
                 <Text key={e.id} style={styles.historyExercise}>
@@ -148,7 +156,14 @@ export default function GymScreen() {
           ))}
         </>
       )}
-      <View style={{ height: 40 }} />
+      <View style={{ height: 90 }} />
+
+      {openWorkout && (
+        <WorkoutSheet
+          workout={openWorkout} result={result}
+          onClose={() => { setResult(null); setDetailId(null); }}
+        />
+      )}
 
       {/* Create Template Modal */}
       <CreateTemplateModal
@@ -168,7 +183,7 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
   const [search, setSearch] = useState('');
 
-  const filtered = search ? searchExercises(search) : exercises.slice(0, 30);
+  const filtered = search ? searchExercises(search) : exercises;
 
   const toggleExercise = (exName: string) => {
     setSelectedExercises((prev) =>
@@ -177,8 +192,8 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   };
 
   const save = () => {
-    if (!name.trim()) { Alert.alert('Missing Name', 'Please enter a template name.'); return; }
-    if (selectedExercises.length === 0) { Alert.alert('No Exercises', 'Please select at least one exercise.'); return; }
+    if (!name.trim()) { haptics.error(); toast('Give your template a name'); return; }
+    if (selectedExercises.length === 0) { haptics.error(); toast('Pick at least one exercise'); return; }
     const tmpl: WorkoutTemplate = {
       id: `custom_${Date.now()}`,
       name: name.trim(),
@@ -200,15 +215,7 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContentLarge} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Create Template</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Create template" tall>
 
           <TextInput
             style={styles.tmplInput}
@@ -227,7 +234,7 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
             onChangeText={setSearch}
           />
 
-          <ScrollView style={styles.tmplList} showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={styles.tmplList} showsVerticalScrollIndicator={false}>
             {filtered.map((ex) => {
               const selected = selectedExercises.includes(ex.name);
               return (
@@ -238,7 +245,7 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
                 >
                   <View style={styles.tmplExInfo}>
                     <Text style={[styles.tmplExName, selected && { color: colors.accent.green }]}>{ex.name}</Text>
-                    <Text style={styles.tmplExMeta}>{ex.muscleGroup} · {ex.equipment}</Text>
+                    <Text style={styles.tmplExMeta}>{muscleGroupLabels[ex.muscleGroup]} · {ex.equipment}</Text>
                   </View>
                   <Ionicons
                     name={selected ? 'checkmark-circle' : 'add-circle-outline'}
@@ -277,13 +284,20 @@ function CreateTemplateModal({ visible, onClose, onSave }: {
               <Text style={styles.tmplSaveBtnText}>Create Template ({selectedExercises.length} exercises)</Text>
             </LinearGradient>
           </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
-function ActiveWorkoutView() {
+function lastPerformance(workouts: Workout[], exerciseId: string): WorkoutSet[] {
+  for (const w of workouts) {
+    const sets = w.exercises.find((e) => e.exerciseId === exerciseId)?.sets.filter((s) => s.completed);
+    if (sets?.length) return sets;
+  }
+  return [];
+}
+
+function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | null) => void }) {
+  const workouts = useStore((s) => s.workouts);
   const workout = useStore((s) => s.activeWorkout)!;
   const updateSet = useStore((s) => s.updateSet);
   const addSet = useStore((s) => s.addSet);
@@ -297,8 +311,7 @@ function ActiveWorkoutView() {
 
   const [elapsed, setElapsed] = useState(0);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
-  const [restCountdown, setRestCountdown] = useState(0);
-  const restRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -307,26 +320,21 @@ function ActiveWorkoutView() {
     return () => clearInterval(timer);
   }, [workout.startTime]);
 
-  useEffect(() => {
-    if (restCountdown > 0) {
-      restRef.current = setInterval(() => {
-        setRestCountdown((p) => {
-          if (p <= 1) {
-            if (restRef.current) clearInterval(restRef.current);
-            return 0;
-          }
-          return p - 1;
-        });
-      }, 1000);
-      return () => { if (restRef.current) clearInterval(restRef.current); };
-    }
-  }, [restCountdown > 0]);
-
   const handleCompleteSet = (exIdx: number, setIdx: number, set: WorkoutSet) => {
+    if (!set.completed && !set.reps) { haptics.error(); toast('Enter the reps first'); return; }
     updateSet(exIdx, setIdx, { completed: !set.completed });
-    if (!set.completed) {
-      setRestCountdown(restTimerSeconds);
-    }
+    if (set.completed) { haptics.light(); return; }
+    haptics.success();
+    setRestEndsAt(Date.now() + restTimerSeconds * 1000);
+  };
+
+  const finish = () => {
+    const sets = workout.exercises.flatMap((e) => e.sets);
+    const done = sets.filter((st) => st.completed).length;
+    if (done === 0) { haptics.error(); toast('Tick off at least one set to finish'); return; }
+    const save = () => onFinished(completeWorkout());
+    if (done < sets.length) confirm('Finish workout?', `${sets.length - done} unticked sets won't be saved.`, 'Finish', save);
+    else save();
   };
 
   const totalVolume = workout.exercises.reduce(
@@ -336,29 +344,7 @@ function ActiveWorkoutView() {
 
   return (
     <View style={styles.container}>
-      {/* Rest Timer Overlay */}
-      {restCountdown > 0 && (
-        <View style={styles.restOverlay}>
-          <Text style={styles.restLabel}>Rest Timer</Text>
-          <Text style={styles.restTime}>{formatDuration(restCountdown)}</Text>
-          <View style={styles.restButtons}>
-            {[-15, 15].map((delta) => (
-              <Pressable
-                key={delta}
-                onPress={() => setRestCountdown(Math.max(0, restCountdown + delta))}
-                style={styles.restAdjust}
-              >
-                <Text style={styles.restAdjustText}>{delta > 0 ? '+' : ''}{delta}s</Text>
-              </Pressable>
-            ))}
-            <Pressable onPress={() => setRestCountdown(0)} style={styles.restSkip}>
-              <Text style={styles.restSkipText}>Skip</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {/* Workout Header */}
         <View style={styles.workoutHeader}>
           <View>
@@ -388,7 +374,7 @@ function ActiveWorkoutView() {
               {[60, 90, 120, 180].map((s) => (
                 <Pressable
                   key={s}
-                  onPress={() => setRestTimer(s)}
+                  haptic="select" onPress={() => setRestTimer(s)}
                   style={[styles.restOption, restTimerSeconds === s && styles.restOptionActive]}
                 >
                   <Text style={[styles.restOptionText, restTimerSeconds === s && styles.restOptionTextActive]}>
@@ -405,10 +391,17 @@ function ActiveWorkoutView() {
           <Card key={ex.id} style={styles.exerciseCard}>
             <View style={styles.exerciseHeader}>
               <Text style={styles.exerciseName}>{ex.exerciseName}</Text>
-              <Pressable onPress={() => removeExercise(exIdx)}>
+              <Pressable haptic="none" accessibilityLabel={`Remove ${ex.exerciseName}`}
+                onPress={() => confirm(`Remove ${ex.exerciseName}?`, 'Its sets will be cleared.', 'Remove', () => removeExercise(exIdx))}>
                 <Ionicons name="trash-outline" size={18} color={colors.status.error} />
               </Pressable>
             </View>
+
+            {lastPerformance(workouts, ex.exerciseId).length > 0 && (
+              <Text style={styles.previous}>
+                Last time: {lastPerformance(workouts, ex.exerciseId).map((p) => `${p.weight}×${p.reps}`).join('  ')}
+              </Text>
+            )}
 
             {/* Set Headers */}
             <View style={styles.setHeader}>
@@ -420,31 +413,27 @@ function ActiveWorkoutView() {
 
             {ex.sets.map((set, setIdx) => (
               <View key={set.id} style={[styles.setRow, set.completed && styles.setCompleted]}>
-                <Text style={[styles.setNum, set.isWarmup && styles.warmupLabel]}>
-                  {set.isWarmup ? 'W' : setIdx + 1}
-                </Text>
-                <TextInput
-                  style={styles.setInput}
-                  value={set.weight > 0 ? set.weight.toString() : ''}
-                  onChangeText={(t) => updateSet(exIdx, setIdx, { weight: parseFloat(t) || 0 })}
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor={colors.text.muted}
+                <Pressable
+                  haptic="select" onPress={() => updateSet(exIdx, setIdx, { isWarmup: !set.isWarmup })}
+                  accessibilityLabel={`Set ${setIdx + 1}, ${set.isWarmup ? 'warm-up' : 'working'} set`}
+                >
+                  <Text style={[styles.setNum, set.isWarmup && styles.warmupLabel]}>{set.isWarmup ? 'W' : setIdx + 1}</Text>
+                </Pressable>
+                <NumberInput
+                  style={styles.setInput} accessibilityLabel={`Set ${setIdx + 1} weight`}
+                  value={set.weight} onChange={(weight) => updateSet(exIdx, setIdx, { weight })}
                 />
-                <TextInput
-                  style={styles.setInput}
-                  value={set.reps > 0 ? set.reps.toString() : ''}
-                  onChangeText={(t) => updateSet(exIdx, setIdx, { reps: parseInt(t) || 0 })}
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor={colors.text.muted}
+                <NumberInput
+                  style={styles.setInput} accessibilityLabel={`Set ${setIdx + 1} reps`} keyboardType="number-pad"
+                  value={set.reps} onChange={(reps) => updateSet(exIdx, setIdx, { reps: Math.round(reps) })}
                 />
                 <Pressable
+                  haptic="none" accessibilityLabel={`Complete set ${setIdx + 1}`}
                   onPress={() => handleCompleteSet(exIdx, setIdx, set)}
                   style={[styles.checkBtn, set.completed && styles.checkBtnDone]}
                 >
                   <Ionicons
-                    name={set.completed ? 'checkmark' : 'checkmark'}
+                    name="checkmark"
                     size={18}
                     color={set.completed ? '#fff' : colors.text.muted}
                   />
@@ -452,12 +441,22 @@ function ActiveWorkoutView() {
               </View>
             ))}
 
-            <Pressable onPress={() => addSet(exIdx)} style={styles.addSetBtn}>
-              <Ionicons name="add" size={16} color={colors.accent.green} />
-              <Text style={styles.addSetText}>Add Set</Text>
-            </Pressable>
+            <View style={styles.setActions}>
+              {ex.sets.length > 1 && (
+                <Pressable onPress={() => removeSet(exIdx, ex.sets.length - 1)} style={styles.addSetBtn}>
+                  <Ionicons name="remove" size={16} color={colors.text.secondary} />
+                  <Text style={[styles.addSetText, { color: colors.text.secondary }]}>Remove Set</Text>
+                </Pressable>
+              )}
+              <Pressable onPress={() => addSet(exIdx)} style={styles.addSetBtn}>
+                <Ionicons name="add" size={16} color={colors.accent.green} />
+                <Text style={styles.addSetText}>Add Set</Text>
+              </Pressable>
+            </View>
           </Card>
         ))}
+
+        <Text style={styles.tip}>Tap a set number to mark it as a warm-up.</Text>
 
         {/* Add Exercise Button */}
         <Pressable
@@ -470,13 +469,19 @@ function ActiveWorkoutView() {
 
         {/* Finish / Cancel */}
         <View style={styles.finishRow}>
-          <Button title="Cancel" variant="ghost" onPress={cancelWorkout} style={{ flex: 1 }} />
+          <Button title="Cancel" variant="ghost" onPress={() => confirm('Cancel workout?', 'Everything in this session will be lost.', 'Cancel workout', cancelWorkout)} style={{ flex: 1 }} />
           <View style={{ width: spacing.md }} />
-          <Button title="Finish Workout" onPress={() => completeWorkout(undefined, undefined)} style={{ flex: 2 }} />
+          <Button title="Finish Workout" onPress={finish} style={{ flex: 2 }} />
         </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {restEndsAt !== null && (
+        <RestTimer
+          endsAt={restEndsAt} total={restTimerSeconds} onChange={setRestEndsAt} onDone={() => setRestEndsAt(null)}
+        />
+      )}
 
       {/* Exercise Picker Modal */}
       <ExercisePickerModal
@@ -487,17 +492,73 @@ function ActiveWorkoutView() {
             id: Date.now().toString(36),
             exerciseId: id,
             exerciseName: name,
-            sets: Array.from({ length: 3 }, () => ({
-              id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-              weight: 0,
-              reps: 10,
-              completed: false,
-            })),
+            sets: Array.from({ length: 3 }, (_, i) => {
+              const before = lastPerformance(workouts, id);
+              const prev = before[i] ?? before[before.length - 1];
+              return {
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                weight: prev?.weight ?? 0,
+                reps: prev?.reps ?? 10,
+                completed: false,
+              };
+            }),
           });
           setShowExercisePicker(false);
         }}
       />
     </View>
+  );
+}
+
+function WorkoutSheet({ workout, result, onClose }: { workout: Workout; result: ActivityResult | null; onClose: () => void }) {
+  const deleteWorkout = useStore((s) => s.deleteWorkout);
+  const sets = workout.exercises.flatMap((e) => e.sets.filter((s) => s.completed));
+  const volume = sets.reduce((t, s) => t + s.weight * s.reps, 0);
+  const seconds = workout.endTime ? (new Date(workout.endTime).getTime() - new Date(workout.startTime).getTime()) / 1000 : 0;
+
+  useEffect(() => {
+    if (!result) return;
+    if (result.prs.length) haptics.celebrate(); else haptics.success();
+  }, []);
+
+  return (
+    <Sheet visible onClose={onClose} title={result ? 'Workout complete' : workout.name}>
+      <Text style={styles.sheetDate}>{result ? `${workout.name} · ` : ''}{relativeDay(workout.date)}</Text>
+      <View style={styles.sheetStats}>
+        {[[formatDuration(seconds), 'Time'], [volume.toLocaleString(), 'Volume (kg)'], [String(sets.length), 'Sets']].map(([v, l]) => (
+          <View key={l} style={styles.sheetStat}>
+            <Text style={styles.statValue}>{v}</Text>
+            <Text style={styles.statLabel}>{l}</Text>
+          </View>
+        ))}
+      </View>
+      {!!result?.prs.length && <Confetti />}
+      {result?.prs.map((pr) => (
+        <View key={pr} style={styles.prRow}>
+          <Ionicons name="trophy" size={18} color={colors.status.warning} />
+          <Text style={styles.prText}>New record. {pr}</Text>
+        </View>
+      ))}
+      {workout.exercises.map((e) => (
+        <View key={e.id} style={styles.sheetExercise}>
+          <Text style={styles.historyName}>{e.exerciseName}</Text>
+          <Text style={styles.historyExercise}>
+            {e.sets.filter((s) => s.completed).map((s) => `${s.weight}kg × ${s.reps}`).join('   ')}
+          </Text>
+        </View>
+      ))}
+      <Button title="Done" size="lg" onPress={onClose} fullWidth style={{ marginTop: spacing.lg }} />
+      {!result && (
+        <Button
+          title="Delete workout" variant="danger" fullWidth style={{ marginTop: spacing.md }}
+          onPress={() => confirm('Delete this workout?', 'Your records will be recalculated without it.', 'Delete', () => {
+            onClose();
+            deleteWorkout(workout.id);
+            toast('Workout deleted');
+          })}
+        />
+      )}
+    </Sheet>
   );
 }
 
@@ -515,15 +576,7 @@ function ExercisePickerModal({ visible, onClose, onSelect }: {
     : exercises;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Add Exercise</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.text.primary} />
-            </Pressable>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Add exercise" tall>
 
           <SearchBar
             value={query}
@@ -553,7 +606,7 @@ function ExercisePickerModal({ visible, onClose, onSelect }: {
             </ScrollView>
           )}
 
-          <ScrollView style={styles.exerciseList}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={styles.exerciseList}>
             {filtered.map((e) => (
               <Pressable
                 key={e.id}
@@ -570,9 +623,7 @@ function ExercisePickerModal({ visible, onClose, onSelect }: {
               </Pressable>
             ))}
           </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -692,6 +743,7 @@ const styles = StyleSheet.create({
   warmupLabel: { color: colors.status.warning },
   setInput: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: colors.bg.elevated,
     borderRadius: radius.sm,
     paddingVertical: 6,
@@ -703,8 +755,8 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
   },
   checkBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 40,
     borderRadius: radius.sm,
     backgroundColor: colors.bg.elevated,
     alignItems: 'center',
@@ -712,6 +764,18 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   checkBtnDone: { backgroundColor: colors.accent.green },
+  setActions: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxl },
+  tip: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginBottom: spacing.md },
+  previous: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: -spacing.sm, marginBottom: spacing.md },
+  sheetDate: { color: colors.text.secondary, fontSize: fontSize.sm, marginBottom: spacing.md },
+  sheetStats: { flexDirection: 'row', backgroundColor: colors.bg.card, borderRadius: radius.lg, paddingVertical: spacing.lg, marginBottom: spacing.md },
+  sheetStat: { flex: 1, alignItems: 'center' },
+  sheetExercise: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
+  prRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, marginBottom: spacing.sm,
+    backgroundColor: colors.status.warningBg, borderRadius: radius.md,
+  },
+  prText: { flex: 1, color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   addSetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -738,57 +802,9 @@ const styles = StyleSheet.create({
   finishRow: { flexDirection: 'row', marginBottom: spacing.xxl },
 
   // Rest Timer Overlay
-  restOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    zIndex: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xxl,
-  },
-  restLabel: { fontSize: fontSize.sm, color: colors.text.muted, marginBottom: spacing.xs },
-  restTime: { fontSize: 48, fontWeight: fontWeight.black, color: colors.accent.green },
-  restButtons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-  restAdjust: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bg.elevated,
-    borderRadius: radius.sm,
-  },
-  restAdjustText: { color: colors.text.secondary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
-  restSkip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.accent.greenBg,
-    borderRadius: radius.sm,
-  },
-  restSkipText: { color: colors.accent.green, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
 
   // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.bg.primary,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.lg,
-    maxHeight: '85%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  modalTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary },
-  chipRow: { flexDirection: 'row', marginVertical: spacing.md },
+  chipRow: { flexGrow: 0, marginVertical: spacing.md },
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
@@ -801,7 +817,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.accent.greenBg, borderColor: colors.accent.green },
   chipText: { fontSize: fontSize.sm, color: colors.text.muted },
   chipTextActive: { color: colors.accent.green },
-  exerciseList: { marginTop: spacing.sm },
+  exerciseList: { flex: 1, marginTop: spacing.sm },
   exerciseItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -815,11 +831,6 @@ const styles = StyleSheet.create({
 
   // Create template
   createTemplateCard: { borderStyle: 'dashed', borderWidth: 1, borderColor: colors.brand.blue + '40' },
-  modalContentLarge: {
-    backgroundColor: colors.bg.primary,
-    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-    padding: spacing.lg, maxHeight: '85%',
-  },
   tmplInput: {
     backgroundColor: colors.bg.card, borderRadius: radius.md,
     paddingVertical: spacing.md, paddingHorizontal: spacing.lg,
@@ -830,7 +841,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm, fontWeight: fontWeight.semibold,
     color: colors.text.primary, marginBottom: spacing.sm,
   },
-  tmplList: { maxHeight: 300, marginBottom: spacing.md },
+  tmplList: { flex: 1, marginBottom: spacing.md },
   tmplExRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: spacing.sm, paddingHorizontal: spacing.sm,

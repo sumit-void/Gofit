@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle, Pressable } from 'react-native';
+import { View, StyleSheet, ViewStyle } from 'react-native';
+import { Pressable } from './Pressable';
 import { colors, radius, spacing } from '../../lib/theme';
 
 interface CardProps {

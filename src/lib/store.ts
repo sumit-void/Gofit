@@ -3,51 +3,49 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Workout, WorkoutTemplate, RunSession, MealEntry, FoodItem,
   BodyMeasurement, UserProfile, PersonalRecord, Achievement, DayStreak,
-  MealType, WorkoutExercise, WorkoutSet, RunType, RoutePoint, RunSplit,
-  ActivityType, Shoe, RunningPR, PRDistance, RunGoal, RunSettings,
+  WorkoutExercise, WorkoutSet, RunType,
+  ActivityType, Shoe, RunningPR, RunGoal, RunSettings,
   IntervalWorkout, RunAchievement, Challenge, WaterEntry,
 } from './types';
-import { format } from 'date-fns';
+import { dayKey } from './dates';
+import { applyFix, GpsFix, packRoute, simplifyRoute, unpackRoute } from './runEngine';
+import {
+  computeAchievements, computeEfforts, computeGymPRs, computeRunningPRs, computeStreak,
+} from './stats';
 
-const today = () => format(new Date(), 'yyyy-MM-dd');
+const today = () => dayKey();
+
+const DATA_KEY = 'gofit_data';
+const ACTIVE_RUN_KEY = 'gofit_active_run';
+const routeKey = (id: string) => `gofit_route_${id}`;
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastRunSave = 0;
+// If stored data exists but can't be read, saving would replace it with an empty app.
+let storageReadable = true;
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
-function calculate1RM(weight: number, reps: number): number {
-  if (reps === 1) return weight;
-  return Math.round(weight * (1 + reps / 30));
-}
-
-const PR_DISTANCES: { key: PRDistance; km: number; label: string }[] = [
-  { key: '1km', km: 1, label: '1 KM' },
-  { key: '5km', km: 5, label: '5 KM' },
-  { key: '10km', km: 10, label: '10 KM' },
-  { key: 'half', km: 21.0975, label: 'Half Marathon' },
-  { key: 'marathon', km: 42.195, label: 'Marathon' },
-];
-
 const DEFAULT_RUN_SETTINGS: RunSettings = {
   autoPause: false,
   autoPauseSpeed: 1.0,
   audioCues: false,
-  audioCueInterval: 'km',
-  hapticFeedback: false,
+  haptics: true,
+  mapTiles: true,
+  advanced: false,
   countdownSeconds: 3,
   defaultActivityType: 'run',
   defaultRunType: 'easy',
-  showCadence: true,
-  showElevation: true,
-  voiceCoach: false,
 };
 
 const DEFAULT_ACHIEVEMENTS: RunAchievement[] = [
   { id: 'first_run', title: 'First Steps', description: 'Complete your first run', icon: 'footsteps', category: 'milestone', progress: 0, target: 1 },
   { id: 'run_5k', title: '5K Runner', description: 'Complete a 5K run', icon: 'ribbon', category: 'distance', progress: 0, target: 5 },
   { id: 'run_10k', title: '10K Warrior', description: 'Complete a 10K run', icon: 'medal', category: 'distance', progress: 0, target: 10 },
-  { id: 'half_marathon', title: 'Half Marathoner', description: 'Complete a half marathon', icon: 'trophy', category: 'distance', progress: 0, target: 21.1 },
-  { id: 'marathon', title: 'Marathoner', description: 'Complete a full marathon', icon: 'star', category: 'distance', progress: 0, target: 42.2 },
+  { id: 'half_marathon', title: 'Half Marathoner', description: 'Complete a half marathon', icon: 'trophy', category: 'distance', progress: 0, target: 21.0975 },
+  { id: 'marathon', title: 'Marathoner', description: 'Complete a full marathon', icon: 'star', category: 'distance', progress: 0, target: 42.195 },
   { id: 'total_50k', title: '50K Club', description: 'Run 50km total', icon: 'earth', category: 'distance', progress: 0, target: 50 },
   { id: 'total_100k', title: 'Century Runner', description: 'Run 100km total', icon: 'planet', category: 'distance', progress: 0, target: 100 },
   { id: 'total_500k', title: 'Ultra Runner', description: 'Run 500km total', icon: 'rocket', category: 'distance', progress: 0, target: 500 },
@@ -55,15 +53,27 @@ const DEFAULT_ACHIEVEMENTS: RunAchievement[] = [
   { id: 'streak_30', title: 'Monthly Master', description: '30-day activity streak', icon: 'bonfire', category: 'consistency', progress: 0, target: 30 },
   { id: 'runs_10', title: 'Getting Started', description: 'Complete 10 runs', icon: 'walk', category: 'milestone', progress: 0, target: 10 },
   { id: 'runs_50', title: 'Dedicated Runner', description: 'Complete 50 runs', icon: 'fitness', category: 'milestone', progress: 0, target: 50 },
-  { id: 'pace_sub6', title: 'Speed Demon', description: 'Run a km under 6:00 pace', icon: 'flash', category: 'speed', progress: 0, target: 1 },
-  { id: 'pace_sub5', title: 'Lightning Fast', description: 'Run a km under 5:00 pace', icon: 'thunderstorm', category: 'speed', progress: 0, target: 1 },
+  { id: 'pace_sub6', title: 'Speed Demon', description: 'Run a km in under 6:00', icon: 'flash', category: 'speed', progress: 0, target: 1 },
+  { id: 'pace_sub5', title: 'Lightning Fast', description: 'Run a km in under 5:00', icon: 'thunderstorm', category: 'speed', progress: 0, target: 1 },
   { id: 'early_bird', title: 'Early Bird', description: 'Complete a run before 7 AM', icon: 'sunny', category: 'milestone', progress: 0, target: 1 },
   { id: 'night_owl', title: 'Night Owl', description: 'Complete a run after 9 PM', icon: 'moon', category: 'milestone', progress: 0, target: 1 },
 ];
 
+export interface ActivityResult {
+  id: string;
+  prs: string[];
+  badges: RunAchievement[];
+}
+
 interface AppState {
   isLoggedIn: boolean;
-  authMode: 'guest' | 'google' | 'email' | null;
+  authMode: 'guest' | null;
+  gpsAccuracy: number | null;
+  lastRunResult: ActivityResult | null;
+  runFullscreen: boolean;
+  runRequested: boolean;
+  foodRequested: boolean;
+  weightRequested: boolean;
 
   profile: UserProfile;
   workouts: Workout[];
@@ -94,7 +104,7 @@ interface AppState {
   challenges: Challenge[];
   waterEntries: Record<string, WaterEntry[]>;
 
-  login: (mode: 'guest' | 'google' | 'email') => void;
+  login: () => void;
   logout: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
 
@@ -104,7 +114,7 @@ interface AppState {
   addSet: (exerciseIdx: number) => void;
   removeSet: (exerciseIdx: number, setIdx: number) => void;
   removeExercise: (exerciseIdx: number) => void;
-  completeWorkout: (rating?: number, notes?: string) => void;
+  completeWorkout: () => ActivityResult | null;
   cancelWorkout: () => void;
   deleteWorkout: (id: string) => void;
 
@@ -112,10 +122,13 @@ interface AppState {
   deleteTemplate: (id: string) => void;
 
   startRun: (runType?: RunType, activityType?: ActivityType, shoeId?: string) => void;
-  updateRunPosition: (lat: number, lng: number, altitude?: number, speed?: number) => void;
+  ingestFix: (fix: GpsFix) => void;
   pauseRun: () => void;
   resumeRun: () => void;
-  completeRun: (perceivedEffort?: number, notes?: string) => void;
+  completeRun: (details?: Pick<RunSession, 'title' | 'notes' | 'perceivedEffort'>) => void;
+  discardRun: () => void;
+  clearRunResult: () => void;
+  refreshDerived: () => void;
   deleteRun: (id: string) => void;
   updateRunSettings: (updates: Partial<RunSettings>) => void;
 
@@ -144,7 +157,6 @@ interface AppState {
   deleteMeasurement: (id: string) => void;
 
   // Water entries
-  addWaterEntry: (amount: number, date?: string) => void;
   removeWaterEntry: (date: string, id: string) => void;
 
   // Challenges
@@ -155,7 +167,8 @@ interface AppState {
   setRestTimerActive: (active: boolean) => void;
 
   loadData: () => Promise<void>;
-  saveData: () => Promise<void>;
+  saveData: () => void;
+  flush: () => Promise<void>;
 }
 
 const defaultProfile: UserProfile = {
@@ -178,6 +191,12 @@ const defaultStreak: DayStreak = {
 export const useStore = create<AppState>((set, get) => ({
   isLoggedIn: false,
   authMode: null,
+  gpsAccuracy: null,
+  lastRunResult: null,
+  runFullscreen: false,
+  runRequested: false,
+  foodRequested: false,
+  weightRequested: false,
   profile: defaultProfile,
   workouts: [],
   templates: [],
@@ -204,8 +223,8 @@ export const useStore = create<AppState>((set, get) => ({
   challenges: [],
   waterEntries: {},
 
-  login: (mode) => {
-    set({ isLoggedIn: true, authMode: mode });
+  login: () => {
+    set({ isLoggedIn: true, authMode: 'guest' });
     get().saveData();
   },
   logout: () => {
@@ -241,6 +260,7 @@ export const useStore = create<AppState>((set, get) => ({
         exercises,
       },
     });
+    get().saveData();
   },
 
   addExerciseToWorkout: (exercise) => {
@@ -253,6 +273,7 @@ export const useStore = create<AppState>((set, get) => ({
         },
       };
     });
+    get().saveData();
   },
 
   updateSet: (exerciseIdx, setIdx, updates) => {
@@ -266,6 +287,7 @@ export const useStore = create<AppState>((set, get) => ({
       exercises[exerciseIdx] = ex;
       return { activeWorkout: { ...s.activeWorkout, exercises } };
     });
+    get().saveData();
   },
 
   addSet: (exerciseIdx) => {
@@ -283,6 +305,7 @@ export const useStore = create<AppState>((set, get) => ({
       exercises[exerciseIdx] = ex;
       return { activeWorkout: { ...s.activeWorkout, exercises } };
     });
+    get().saveData();
   },
 
   removeSet: (exerciseIdx, setIdx) => {
@@ -294,6 +317,7 @@ export const useStore = create<AppState>((set, get) => ({
       exercises[exerciseIdx] = ex;
       return { activeWorkout: { ...s.activeWorkout, exercises } };
     });
+    get().saveData();
   },
 
   removeExercise: (exerciseIdx) => {
@@ -306,57 +330,42 @@ export const useStore = create<AppState>((set, get) => ({
         },
       };
     });
+    get().saveData();
   },
 
-  completeWorkout: (rating, notes) => {
-    const { activeWorkout, personalRecords } = get();
-    if (!activeWorkout) return;
+  completeWorkout: () => {
+    const { activeWorkout, workouts, personalRecords } = get();
+    if (!activeWorkout) return null;
     const completed: Workout = {
       ...activeWorkout,
       endTime: new Date().toISOString(),
-      rating,
-      notes,
+      exercises: activeWorkout.exercises
+        .map((e) => ({ ...e, sets: e.sets.filter((st) => st.completed) }))
+        .filter((e) => e.sets.length > 0),
     };
+    const next = [completed, ...workouts];
+    const newPRs = computeGymPRs(next);
+    const beaten = newPRs.filter((pr) => {
+      const old = personalRecords.find((p) => p.exerciseId === pr.exerciseId);
+      return !old || pr.estimated1RM > old.estimated1RM;
+    });
+    set({ workouts: next, activeWorkout: null });
+    get().refreshDerived();
+    return {
+      id: completed.id,
+      prs: beaten.map((p) => `${p.exerciseName}: ${p.weight}kg × ${p.reps}`),
+      badges: [],
+    };
+  },
 
-    const newPRs = [...personalRecords];
-    for (const ex of completed.exercises) {
-      for (const s of ex.sets) {
-        if (!s.completed || s.isWarmup) continue;
-        const est1RM = calculate1RM(s.weight, s.reps);
-        const existing = newPRs.find((pr) => pr.exerciseId === ex.exerciseId);
-        if (!existing || est1RM > existing.estimated1RM) {
-          const pr: PersonalRecord = {
-            exerciseId: ex.exerciseId,
-            exerciseName: ex.exerciseName,
-            weight: s.weight,
-            reps: s.reps,
-            date: completed.date,
-            estimated1RM: est1RM,
-          };
-          if (existing) {
-            const idx = newPRs.indexOf(existing);
-            newPRs[idx] = pr;
-          } else {
-            newPRs.push(pr);
-          }
-        }
-      }
-    }
-
-    set((s) => ({
-      workouts: [completed, ...s.workouts],
-      activeWorkout: null,
-      personalRecords: newPRs,
-      streak: updateStreak(s.streak, completed.date),
-    }));
+  cancelWorkout: () => {
+    set({ activeWorkout: null });
     get().saveData();
   },
 
-  cancelWorkout: () => set({ activeWorkout: null }),
-
   deleteWorkout: (id) => {
     set((s) => ({ workouts: s.workouts.filter((w) => w.id !== id) }));
-    get().saveData();
+    get().refreshDerived();
   },
 
   saveTemplate: (template) => {
@@ -403,254 +412,132 @@ export const useStore = create<AppState>((set, get) => ({
         elevationLoss: 0,
         pausedTime: 0,
         shoeId: resolvedShoeId,
-        avgCadence: 0,
-        maxCadence: 0,
       },
     });
   },
 
-  updateRunPosition: (lat, lng, altitude, speed) => {
-    set((s) => {
-      if (!s.activeRun || s.activeRun.status !== 'active') return s;
-      const now = Date.now();
-      const point: RoutePoint = { latitude: lat, longitude: lng, timestamp: now, altitude, speed };
-      const route = [...s.activeRun.route, point];
-      let distance = s.activeRun.distance;
-      let elevationGain = s.activeRun.elevationGain;
-      let elevationLoss = s.activeRun.elevationLoss || 0;
-
-      if (route.length >= 2) {
-        const prev = route[route.length - 2];
-        const segDist = haversine(prev.latitude, prev.longitude, lat, lng);
-        if (segDist < 0.5) {
-          distance += segDist;
-        }
-        if (altitude !== undefined && prev.altitude !== undefined) {
-          const diff = altitude - prev.altitude;
-          if (diff > 0) elevationGain += diff;
-          else elevationLoss += Math.abs(diff);
-        }
-      }
-
-      const totalElapsed = (now - new Date(s.activeRun.startTime).getTime()) / 1000;
-      const activeDuration = totalElapsed - s.activeRun.pausedTime;
-      const avgPace = distance > 0 ? activeDuration / 60 / distance : 0;
-      const avgSpeed = activeDuration > 0 ? (distance / activeDuration) * 3600 : 0;
-
-      let currentSpeed = 0;
-      let currentPace = 0;
-      if (route.length >= 3) {
-        const recentPoints = route.slice(-5);
-        let recentDist = 0;
-        for (let i = 1; i < recentPoints.length; i++) {
-          recentDist += haversine(
-            recentPoints[i - 1].latitude, recentPoints[i - 1].longitude,
-            recentPoints[i].latitude, recentPoints[i].longitude
-          );
-        }
-        const recentTime = (recentPoints[recentPoints.length - 1].timestamp - recentPoints[0].timestamp) / 1000;
-        if (recentTime > 0 && recentDist > 0) {
-          currentSpeed = (recentDist / recentTime) * 3600;
-          currentPace = recentTime / 60 / recentDist;
-        }
-      }
-
-      const maxSpeed = Math.max(s.activeRun.maxSpeed, currentSpeed);
-
-      // Auto-pause detection
-      let isAutoPaused = s.activeRun.isAutoPaused || false;
-      if (s.runSettings.autoPause && currentSpeed < s.runSettings.autoPauseSpeed && route.length > 10) {
-        isAutoPaused = true;
-      } else if (currentSpeed >= s.runSettings.autoPauseSpeed + 0.5) {
-        isAutoPaused = false;
-      }
-
-      // Calories based on activity type
-      const weight = s.profile.currentWeight || 70;
-      const metMultiplier = s.activeRun.activityType === 'bike' ? 0.5
-        : s.activeRun.activityType === 'walk' ? 0.8
-        : s.activeRun.activityType === 'hike' ? 1.2
-        : 1.036;
-      const calories = Math.round(distance * weight * metMultiplier);
-
-      // Splits
-      const splits = [...s.activeRun.splits];
-      const currentKm = Math.floor(distance);
-      const lastSplitKm = splits.length;
-      if (currentKm > lastSplitKm && lastSplitKm < currentKm) {
-        const splitDuration = activeDuration - splits.reduce((sum, sp) => sum + sp.duration, 0);
-        splits.push({
-          km: currentKm,
-          pace: splitDuration / 60,
-          duration: splitDuration,
-          elevation: elevationGain,
-        });
-      }
-
-      // Effort score (simple formula based on pace relative to activity)
-      const effortScore = distance > 0 ? Math.min(10, Math.round((avgSpeed / 12) * 10)) : 0;
-
-      return {
-        activeRun: {
-          ...s.activeRun, route, distance, duration: totalElapsed,
-          activeDuration, avgPace, avgSpeed, maxSpeed, currentSpeed,
-          currentPace, calories, elevationGain, elevationLoss, splits,
-          isAutoPaused, effortScore,
-        },
-      };
+  ingestFix: (fix) => {
+    const { activeRun, runSettings, profile } = get();
+    const next = activeRun && applyFix(activeRun, fix, {
+      autoPause: runSettings.autoPause,
+      autoPauseSpeed: runSettings.autoPauseSpeed,
+      weightKg: profile.currentWeight || 70,
     });
+    set({ gpsAccuracy: fix.accuracy ?? null, ...(next !== activeRun ? { activeRun: next } : {}) });
+    if (next && next !== activeRun && Date.now() - lastRunSave > 10000) persistActiveRun(next);
   },
 
-  pauseRun: () => set((s) => {
-    if (!s.activeRun) return s;
-    return { activeRun: { ...s.activeRun, status: 'paused', lastPausedAt: Date.now() } };
-  }),
-
-  resumeRun: () => set((s) => {
-    if (!s.activeRun || !s.activeRun.lastPausedAt) return s;
-    const additionalPause = (Date.now() - s.activeRun.lastPausedAt) / 1000;
-    return {
-      activeRun: {
-        ...s.activeRun,
-        status: 'active',
-        pausedTime: s.activeRun.pausedTime + additionalPause,
-        lastPausedAt: undefined,
-        isAutoPaused: false,
-      },
+  pauseRun: () => {
+    const { activeRun } = get();
+    if (!activeRun || activeRun.status !== 'active') return;
+    const paused: RunSession = {
+      ...activeRun, status: 'paused',
+      lastPausedAt: activeRun.autoPausedAt ?? Date.now(),
+      autoPausedAt: undefined, isAutoPaused: false, currentSpeed: 0, currentPace: 0,
     };
-  }),
+    set({ activeRun: paused });
+    persistActiveRun(paused);
+  },
 
-  completeRun: (perceivedEffort, notes) => {
-    const { activeRun, shoes, runningPRs, runAchievements, runs } = get();
+  resumeRun: () => {
+    const { activeRun } = get();
+    if (!activeRun?.lastPausedAt) return;
+    const resumed: RunSession = {
+      ...activeRun, status: 'active',
+      pausedTime: activeRun.pausedTime + (Date.now() - activeRun.lastPausedAt) / 1000,
+      lastPausedAt: undefined, needsAnchor: true,
+    };
+    set({ activeRun: resumed });
+    persistActiveRun(resumed);
+  },
+
+  completeRun: (details) => {
+    const { activeRun, shoes, runs, runningPRs, runAchievements } = get();
     if (!activeRun) return;
-    let pausedTime = activeRun.pausedTime;
-    if (activeRun.lastPausedAt) {
-      pausedTime += (Date.now() - activeRun.lastPausedAt) / 1000;
+    const now = Date.now();
+    const endedAt = activeRun.lastPausedAt ?? activeRun.autoPausedAt ?? now;
+    const startMs = new Date(activeRun.startTime).getTime();
+    const activeDuration = Math.max(0, (endedAt - startMs) / 1000 - activeRun.pausedTime);
+    const { distance } = activeRun;
+
+    const splits = [...activeRun.splits];
+    const rest = distance - splits.length;
+    if (rest >= 0.05) {
+      const duration = Math.max(1, activeDuration - splits.reduce((t, sp) => t + sp.duration, 0));
+      splits.push({ km: splits.length + 1, duration, pace: duration / 60 / rest, distance: rest });
     }
-    const totalElapsed = (Date.now() - new Date(activeRun.startTime).getTime()) / 1000;
-    const activeDuration = totalElapsed - pausedTime;
+
+    const { lastPausedAt, autoPausedAt, isAutoPaused, lastMovedAt, needsAnchor, altSmooth, altRef, ...kept } = activeRun;
     const completed: RunSession = {
-      ...activeRun,
+      ...kept, ...details,
       status: 'completed',
-      endTime: new Date().toISOString(),
-      duration: totalElapsed,
+      endTime: new Date(endedAt).toISOString(),
+      duration: (endedAt - startMs) / 1000,
       activeDuration,
-      pausedTime,
-      avgPace: activeRun.distance > 0 ? activeDuration / 60 / activeRun.distance : 0,
-      avgSpeed: activeDuration > 0 ? (activeRun.distance / activeDuration) * 3600 : 0,
-      perceivedEffort,
-      notes,
+      splits,
+      avgPace: distance > 0.02 ? activeDuration / 60 / distance : 0,
+      avgSpeed: activeDuration > 0 ? (distance / activeDuration) * 3600 : 0,
+      bestEfforts: computeEfforts({ ...activeRun, activeDuration }),
+      route: simplifyRoute(activeRun.route),
     };
 
-    // Update shoe distance
-    const updatedShoes = shoes.map((shoe) => {
-      if (shoe.id === completed.shoeId) {
-        return {
-          ...shoe,
-          totalDistance: shoe.totalDistance + completed.distance,
-          totalRuns: shoe.totalRuns + 1,
-        };
-      }
-      return shoe;
-    });
-
-    // Check running PRs
-    const newPRs = [...runningPRs];
-    if (completed.activityType === 'run' && completed.distance >= 1) {
-      for (const prd of PR_DISTANCES) {
-        if (completed.distance >= prd.km) {
-          const time = prd.km * (activeDuration / completed.distance);
-          const pace = time / 60 / prd.km;
-          const existing = newPRs.find((p) => p.distance === prd.key);
-          if (!existing || time < existing.time) {
-            const pr: RunningPR = {
-              distance: prd.key,
-              distanceKm: prd.km,
-              time,
-              pace,
-              date: completed.date,
-              runId: completed.id,
-            };
-            if (existing) {
-              newPRs[newPRs.indexOf(existing)] = pr;
-            } else {
-              newPRs.push(pr);
-            }
-          }
-        }
-      }
-    }
-
-    // Also track longest run PR
-    const longestPR = newPRs.find((p) => p.distance === 'longest');
-    if (!longestPR || completed.distance > longestPR.distanceKm) {
-      const pr: RunningPR = {
-        distance: 'longest',
-        distanceKm: completed.distance,
-        time: activeDuration,
-        pace: completed.avgPace,
-        date: completed.date,
-        runId: completed.id,
-      };
-      if (longestPR) newPRs[newPRs.indexOf(longestPR)] = pr;
-      else newPRs.push(pr);
-    }
-
-    // Update achievements
-    const allRuns = [completed, ...runs];
-    const totalDist = allRuns.reduce((s, r) => s + r.distance, 0);
-    const totalRunCount = allRuns.length;
-    const updatedAchievements = runAchievements.map((a) => {
-      let progress = a.progress;
-      let unlockedAt = a.unlockedAt;
-      switch (a.id) {
-        case 'first_run': progress = Math.min(1, totalRunCount); break;
-        case 'run_5k': progress = Math.min(a.target, completed.distance); break;
-        case 'run_10k': progress = Math.min(a.target, completed.distance); break;
-        case 'half_marathon': progress = Math.min(a.target, completed.distance); break;
-        case 'marathon': progress = Math.min(a.target, completed.distance); break;
-        case 'total_50k': progress = Math.min(a.target, totalDist); break;
-        case 'total_100k': progress = Math.min(a.target, totalDist); break;
-        case 'total_500k': progress = Math.min(a.target, totalDist); break;
-        case 'runs_10': progress = Math.min(a.target, totalRunCount); break;
-        case 'runs_50': progress = Math.min(a.target, totalRunCount); break;
-        case 'pace_sub6':
-          if (completed.splits.some((sp) => sp.pace < 6)) progress = 1;
-          break;
-        case 'pace_sub5':
-          if (completed.splits.some((sp) => sp.pace < 5)) progress = 1;
-          break;
-        case 'early_bird': {
-          const hour = new Date(completed.startTime).getHours();
-          if (hour < 7) progress = 1;
-          break;
-        }
-        case 'night_owl': {
-          const hour = new Date(completed.startTime).getHours();
-          if (hour >= 21) progress = 1;
-          break;
-        }
-      }
-      if (progress >= a.target && !unlockedAt) {
-        unlockedAt = new Date().toISOString();
-      }
-      return { ...a, progress, unlockedAt };
-    });
-
-    set((s) => ({
-      runs: [completed, ...s.runs],
+    set({
+      runs: [completed, ...runs],
       activeRun: null,
-      streak: updateStreak(s.streak, completed.date),
-      shoes: updatedShoes,
-      runningPRs: newPRs,
-      runAchievements: updatedAchievements,
-    }));
-    get().saveData();
+      shoes: shoes.map((sh) => sh.id === completed.shoeId
+        ? { ...sh, totalDistance: sh.totalDistance + distance, totalRuns: sh.totalRuns + 1 } : sh),
+    });
+    get().refreshDerived();
+
+    const hadBadge = new Set(runAchievements.filter((a) => a.unlockedAt).map((a) => a.id));
+    set({
+      lastRunResult: {
+        id: completed.id,
+        prs: get().runningPRs
+          .filter((p) => p.runId === completed.id && runningPRs.some((o) => o.distance === p.distance))
+          .map((p) => p.distance),
+        badges: get().runAchievements.filter((a) => a.unlockedAt && !hadBadge.has(a.id)),
+      },
+    });
+    if (completed.route.length > 0) {
+      AsyncStorage.setItem(routeKey(completed.id), packRoute(completed.route)).catch(() => {});
+    }
+    AsyncStorage.removeItem(ACTIVE_RUN_KEY).catch(() => {});
+    get().flush();
   },
+
+  discardRun: () => {
+    set({ activeRun: null });
+    AsyncStorage.removeItem(ACTIVE_RUN_KEY).catch(() => {});
+  },
+
+  clearRunResult: () => set({ lastRunResult: null }),
 
   deleteRun: (id) => {
-    set((s) => ({ runs: s.runs.filter((r) => r.id !== id) }));
-    get().saveData();
+    const run = get().runs.find((r) => r.id === id);
+    if (!run) return;
+    set((s) => ({
+      runs: s.runs.filter((r) => r.id !== id),
+      shoes: s.shoes.map((sh) => sh.id === run.shoeId ? {
+        ...sh,
+        totalDistance: Math.max(0, sh.totalDistance - run.distance),
+        totalRuns: Math.max(0, sh.totalRuns - 1),
+      } : sh),
+    }));
+    AsyncStorage.removeItem(routeKey(id)).catch(() => {});
+    get().refreshDerived();
+  },
+
+  refreshDerived: () => {
+    const { runs, workouts, runAchievements } = get();
+    const streak = computeStreak([...runs, ...workouts].map((a) => a.date));
+    set({
+      streak,
+      runningPRs: computeRunningPRs(runs),
+      personalRecords: computeGymPRs(workouts),
+      runAchievements: computeAchievements(runAchievements, runs, streak),
+    });
+    get().updateChallengeProgress();
   },
 
   updateRunSettings: (updates) => {
@@ -679,7 +566,8 @@ export const useStore = create<AppState>((set, get) => ({
 
   updateShoe: (id, updates) => {
     set((s) => ({
-      shoes: s.shoes.map((sh) => sh.id === id ? { ...sh, ...updates } : sh),
+      shoes: s.shoes.map((sh) => sh.id === id ? { ...sh, ...updates }
+        : updates.isDefault ? { ...sh, isDefault: false } : sh),
     }));
     get().saveData();
   },
@@ -755,11 +643,11 @@ export const useStore = create<AppState>((set, get) => ({
       waterLog: { ...s.waterLog, [d]: (s.waterLog[d] || 0) + ml },
       waterEntries: { ...s.waterEntries, [d]: [...(s.waterEntries[d] || []), entry] },
     }));
-    get().saveData();
+    get().updateChallengeProgress();
   },
 
   addCustomFood: (food) => {
-    set((s) => ({ customFoods: [...s.customFoods, food] }));
+    set((s) => ({ customFoods: [food, ...s.customFoods.filter((f) => f.id !== food.id)] }));
     get().saveData();
   },
 
@@ -785,16 +673,6 @@ export const useStore = create<AppState>((set, get) => ({
     get().saveData();
   },
 
-  addWaterEntry: (amount, date) => {
-    const d = date || today();
-    const entry: WaterEntry = { id: generateId(), amount, time: new Date().toISOString(), date: d };
-    set((s) => ({
-      waterLog: { ...s.waterLog, [d]: (s.waterLog[d] || 0) + amount },
-      waterEntries: { ...s.waterEntries, [d]: [...(s.waterEntries[d] || []), entry] },
-    }));
-    get().saveData();
-  },
-
   removeWaterEntry: (date, id) => {
     set((s) => {
       const entries = (s.waterEntries[date] || []);
@@ -806,7 +684,7 @@ export const useStore = create<AppState>((set, get) => ({
         waterLog: { ...s.waterLog, [date]: Math.max(0, (s.waterLog[date] || 0) - reduction) },
       };
     });
-    get().saveData();
+    get().updateChallengeProgress();
   },
 
   joinChallenge: (challenge) => {
@@ -815,22 +693,20 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   updateChallengeProgress: () => {
-    const { challenges, runs, workouts, waterLog, meals, streak } = get();
+    const { challenges, runs, workouts, waterLog, meals } = get();
     const todayStr = today();
     const updated = challenges.map((c) => {
-      if (c.completed) return c;
+      if (todayStr < c.startDate || todayStr > c.endDate) return c;
       let progress = 0;
-      const start = new Date(c.startDate);
-      const end = new Date(c.endDate);
-      const now = new Date();
-      if (now < start || now > end) return c;
 
       const relevantRuns = runs.filter((r) => r.date >= c.startDate && r.date <= c.endDate);
       const relevantWorkouts = workouts.filter((w) => w.date >= c.startDate && w.date <= c.endDate);
 
       switch (c.type) {
         case 'distance':
-          progress = relevantRuns.reduce((s, r) => s + r.distance, 0);
+          progress = relevantRuns
+            .filter((r) => (r.activityType ?? 'run') === 'run')
+            .reduce((s, r) => s + r.distance, 0);
           break;
         case 'workouts':
           progress = relevantWorkouts.length + relevantRuns.length;
@@ -846,7 +722,7 @@ export const useStore = create<AppState>((set, get) => ({
           break;
         }
         case 'streak':
-          progress = streak.currentStreak;
+          progress = new Set([...relevantRuns, ...relevantWorkouts].map((a) => a.date)).size;
           break;
       }
       const completed = progress >= c.target;
@@ -856,13 +732,22 @@ export const useStore = create<AppState>((set, get) => ({
     get().saveData();
   },
 
-  setRestTimer: (seconds) => set({ restTimerSeconds: seconds }),
+  setRestTimer: (seconds) => {
+    set({ restTimerSeconds: seconds });
+    get().saveData();
+  },
   setRestTimerActive: (active) => set({ restTimerActive: active }),
 
   loadData: async () => {
+    let raw: string | null = null;
     try {
-      const raw = await AsyncStorage.getItem('gofit_data');
-      if (!raw) return;
+      raw = await AsyncStorage.getItem(DATA_KEY);
+    } catch {
+      storageReadable = false;
+      return;
+    }
+    if (!raw) return;
+    try {
       const data = JSON.parse(raw);
       set({
         isLoggedIn: data.isLoggedIn ?? false,
@@ -870,7 +755,6 @@ export const useStore = create<AppState>((set, get) => ({
         profile: { ...defaultProfile, ...data.profile },
         workouts: data.workouts ?? [],
         templates: data.templates ?? [],
-        runs: data.runs ?? [],
         meals: data.meals ?? {},
         waterLog: data.waterLog ?? {},
         customFoods: data.customFoods ?? [],
@@ -883,27 +767,41 @@ export const useStore = create<AppState>((set, get) => ({
         shoes: data.shoes ?? [],
         runningPRs: data.runningPRs ?? [],
         runGoals: data.runGoals ?? [],
-        runSettings: { ...DEFAULT_RUN_SETTINGS, ...(data.runSettings ?? {}) },
+        runSettings: pickSettings(data.runSettings),
         runAchievements: mergeAchievements(DEFAULT_ACHIEVEMENTS, data.runAchievements),
         intervalWorkouts: data.intervalWorkouts ?? [],
         challenges: data.challenges ?? [],
         waterEntries: data.waterEntries ?? {},
+        activeWorkout: data.activeWorkout ?? null,
+        runs: await loadRoutes(data.runs ?? []),
+        activeRun: await loadActiveRun(),
       });
+      get().refreshDerived();
     } catch {
-      // first launch
+      await AsyncStorage.setItem(`${DATA_KEY}_backup_${Date.now()}`, raw).catch(() => {});
     }
   },
 
-  saveData: async () => {
+  saveData: () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => get().flush(), 200);
+  },
+
+  flush: async () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!storageReadable) return;
     try {
       const s = get();
-      await AsyncStorage.setItem('gofit_data', JSON.stringify({
+      await AsyncStorage.setItem(DATA_KEY, JSON.stringify({
         isLoggedIn: s.isLoggedIn,
         authMode: s.authMode,
         profile: s.profile,
         workouts: s.workouts,
         templates: s.templates,
-        runs: s.runs,
+        // Routes live under their own keys: Android can't read back a single value over ~2 MB.
+        runs: s.runs.map((r) => ({ ...r, route: [] })),
+        activeWorkout: s.activeWorkout,
         meals: s.meals,
         waterLog: s.waterLog,
         customFoods: s.customFoods,
@@ -936,39 +834,42 @@ function mergeAchievements(defaults: RunAchievement[], saved?: RunAchievement[])
   });
 }
 
-function updateStreak(streak: DayStreak, activityDate: string): DayStreak {
-  const todayStr = today();
-  const yesterday = format(new Date(Date.now() - 86400000), 'yyyy-MM-dd');
-  let current = streak.currentStreak;
-  if (streak.lastActivityDate === todayStr) {
-    // already tracked today
-  } else if (streak.lastActivityDate === yesterday || streak.lastActivityDate === '') {
-    current += 1;
-  } else {
-    current = 1;
+function pickSettings(saved?: Partial<RunSettings>): RunSettings {
+  const merged = { ...DEFAULT_RUN_SETTINGS };
+  for (const key of Object.keys(merged) as (keyof RunSettings)[]) {
+    if (saved?.[key] !== undefined) (merged as Record<string, unknown>)[key] = saved[key];
   }
-  const longest = Math.max(current, streak.longestStreak);
-  const dayOfWeek = new Date().getDay();
-  const now = new Date();
-  const lastDate = streak.lastActivityDate ? new Date(streak.lastActivityDate) : null;
-  const isSameWeek = lastDate
-    ? (() => {
-        const diff = now.getTime() - lastDate.getTime();
-        const daysDiff = diff / 86400000;
-        return daysDiff < 7 && now.getDay() >= lastDate.getDay();
-      })()
-    : false;
-  const week = isSameWeek ? [...streak.weekActivity] : [false, false, false, false, false, false, false];
-  week[dayOfWeek] = true;
-  return { currentStreak: current, longestStreak: longest, lastActivityDate: activityDate, weekActivity: week };
+  return merged;
 }
 
-function haversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+function persistActiveRun(run: RunSession) {
+  lastRunSave = Date.now();
+  AsyncStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify({ savedAt: lastRunSave, run })).catch(() => {});
+}
+
+async function loadActiveRun(): Promise<RunSession | null> {
+  try {
+    const raw = await AsyncStorage.getItem(ACTIVE_RUN_KEY);
+    if (!raw) return null;
+    const { savedAt, run } = JSON.parse(raw) as { savedAt: number; run: RunSession };
+    return { ...run, status: 'paused', lastPausedAt: run.lastPausedAt ?? run.autoPausedAt ?? savedAt, autoPausedAt: undefined, isAutoPaused: false };
+  } catch {
+    return null;
+  }
+}
+
+async function loadRoutes(runs: RunSession[]): Promise<RunSession[]> {
+  return Promise.all(runs.map(async (r) => {
+    if (r.route?.length) {
+      const route = simplifyRoute(r.route);
+      await AsyncStorage.setItem(routeKey(r.id), packRoute(route)).catch(() => {});
+      return { ...r, route };
+    }
+    try {
+      const raw = await AsyncStorage.getItem(routeKey(r.id));
+      return { ...r, route: raw ? unpackRoute(raw, new Date(r.startTime).getTime()) : [] };
+    } catch {
+      return { ...r, route: [] };
+    }
+  }));
 }

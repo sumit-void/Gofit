@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoFit",
     "slug": "gofit",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -32,7 +32,13 @@
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "CAMERA"
+        "CAMERA",
+        "POST_NOTIFICATIONS"
+      ],
+      "versionCode": 2,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -45,13 +51,18 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "GoFit needs your location to track runs."
+          "locationWhenInUsePermission": "GoFit needs your location to track runs.",
+          "locationAlwaysAndWhenInUsePermission": "GoFit keeps recording your run while the screen is off.",
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true,
+          "androidForegroundServiceIcon": "./assets/android-icon-monochrome.png"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "GoFit needs camera access to scan food barcodes."
+          "cameraPermission": "GoFit needs camera access to scan food barcodes.",
+          "recordAudioAndroid": false
         }
       ]
     ]

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, Text, StyleSheet, ViewStyle, TextStyle, ActivityIndicator } from 'react-native';
+import { Text, StyleSheet, ViewStyle, TextStyle, ActivityIndicator } from 'react-native';
+import { Pressable } from './Pressable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, fontSize, fontWeight } from '../../lib/theme';
 
@@ -21,7 +22,7 @@ export function Button({
 }: ButtonProps) {
   const isGradient = variant === 'primary';
 
-  const inner = (pressed: boolean) => (
+  const inner = (
     <>
       {loading ? (
         <ActivityIndicator size="small" color={variant === 'primary' ? colors.text.inverse : colors.text.primary} />
@@ -45,23 +46,21 @@ export function Button({
     return (
       <Pressable
         onPress={onPress}
+        haptic="medium"
         disabled={disabled || loading}
         style={[fullWidth && styles.fullWidth, style]}
       >
-        {({ pressed }) => (
-          <LinearGradient
+                  <LinearGradient
             colors={[colors.accent.green, colors.accent.greenDark]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[
               styles.base,
               sizeStyles[size].button,
-              pressed && styles.pressed,
             ]}
           >
-            {inner(pressed)}
+            {inner}
           </LinearGradient>
-        )}
       </Pressable>
     );
   }
@@ -69,18 +68,18 @@ export function Button({
   return (
     <Pressable
       onPress={onPress}
+        haptic={variant === 'danger' ? 'warning' : 'medium'}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         sizeStyles[size].button,
         variantStyles[variant],
         disabled && styles.disabled,
-        pressed && styles.pressed,
         fullWidth && styles.fullWidth,
         style,
       ]}
     >
-      {({ pressed }) => inner(pressed)}
+      {inner}
     </Pressable>
   );
 }
@@ -92,7 +91,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.md,
   },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
   fullWidth: { width: '100%' },
   text: { fontWeight: fontWeight.semibold },

@@ -1,96 +1,103 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  View, Text, ScrollView, StyleSheet, Pressable, Modal, Dimensions,
-  Platform, TextInput, Switch,
-} from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Linking, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Appear, Card, MapExplorer, ModeSwitch, Pressable, RouteMap, Sheet } from '../../components/ui';
+import { ActiveRun } from '../../components/run/ActiveRun';
+import { Countdown } from '../../components/run/Countdown';
+import { RunSummary } from '../../components/run/RunSummary';
+import {
+  activityIcon, activityNoun, activityTitle, ACTIVITY_TYPES, effortColor, PR_LABELS, RUN_TYPES,
+} from '../../lib/activities';
+import { formatDuration, formatPace, parseNum } from '../../lib/calculators';
+import { relativeDay, shiftDay, useToday, weekStartKey } from '../../lib/dates';
+import { confirm, toast } from '../../lib/feedback';
+import { haptics } from '../../lib/haptics';
+import { speak } from '../../lib/runCues';
+import { locateMe, prepareTracking, startTracking, stopTracking } from '../../lib/runTracking';
 import { useStore } from '../../lib/store';
-import { Card, StatCard, RouteMap, ElevationChart, PaceChart } from '../../components/ui';
-import { formatDuration, formatPace } from '../../lib/calculators';
-import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
-import { RunSession, RunType, ActivityType, Shoe, RunningPR } from '../../lib/types';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const MAP_HEIGHT = 200;
-
-const ACTIVITY_TYPES: { key: ActivityType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'run', label: 'Run', icon: 'footsteps' },
-  { key: 'walk', label: 'Walk', icon: 'walk' },
-  { key: 'hike', label: 'Hike', icon: 'trail-sign' },
-  { key: 'bike', label: 'Bike', icon: 'bicycle' },
-];
-
-const RUN_TYPES: { key: RunType; label: string; icon: keyof typeof Ionicons.glyphMap; desc: string }[] = [
-  { key: 'easy', label: 'Easy Run', icon: 'walk-outline', desc: 'Relaxed pace' },
-  { key: 'tempo', label: 'Tempo', icon: 'speedometer-outline', desc: 'Sustained effort' },
-  { key: 'interval', label: 'Intervals', icon: 'pulse-outline', desc: 'High intensity bursts' },
-  { key: 'long', label: 'Long Run', icon: 'trail-sign-outline', desc: 'Distance focused' },
-  { key: 'race', label: 'Race', icon: 'trophy-outline', desc: 'Competition pace' },
-  { key: 'fartlek', label: 'Fartlek', icon: 'shuffle-outline', desc: 'Speed play' },
-];
-
-const PR_LABELS: Record<string, string> = {
-  '1km': '1 KM', '5km': '5 KM', '10km': '10 KM',
-  'half': 'Half Marathon', 'marathon': 'Marathon', 'longest': 'Longest',
-};
+import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
+import { ActivityType, RoutePoint, RunSession, RunType } from '../../lib/types';
 
 type TabView = 'home' | 'prs' | 'goals' | 'gear' | 'achievements' | 'settings';
 
+const PROBLEMS = {
+  denied: ['Location is off for GoFit', 'Allow location so your route, distance and pace can be recorded.'],
+  approximate: ['Precise location needed', 'GoFit only has your approximate location. Turn on "Use precise location" to record distance.'],
+  'services-off': ['Turn on location', 'GPS is switched off on this phone. Turn it on and try again.'],
+} as const;
+
 export default function RunScreen() {
+  const insets = useSafeAreaInsets();
   const activeRun = useStore((s) => s.activeRun);
   const runs = useStore((s) => s.runs);
   const startRun = useStore((s) => s.startRun);
   const runSettings = useStore((s) => s.runSettings);
-  const shoes = useStore((s) => s.shoes);
+  const updateRunSettings = useStore((s) => s.updateRunSettings);
+  const result = useStore((s) => s.lastRunResult);
+  const clearRunResult = useStore((s) => s.clearRunResult);
 
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [counting, setCounting] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
   const [selectedType, setSelectedType] = useState<RunType>(runSettings.defaultRunType);
   const [selectedActivity, setSelectedActivity] = useState<ActivityType>(runSettings.defaultActivityType);
-  const [showDetail, setShowDetail] = useState<RunSession | null>(null);
-  const [showSummary, setShowSummary] = useState<RunSession | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [currentTab, setCurrentTab] = useState<TabView>('home');
-  const prevRunsRef = useRef(runs.length);
 
+  const handleStart = useCallback(async () => {
+    if (starting) return;
+    setStarting(true);
+    const found = await prepareTracking().catch(() => 'services-off' as const);
+    setStarting(false);
+    setProblem(found);
+    if (found) { haptics.error(); return; }
+    updateRunSettings({ defaultActivityType: selectedActivity, defaultRunType: selectedType });
+    // GPS warms up during the countdown so the first metres aren't lost.
+    startTracking().catch(() => {});
+    setCounting(true);
+  }, [starting, selectedActivity, selectedType, updateRunSettings]);
+
+  const requested = useStore((s) => s.runRequested);
   useEffect(() => {
-    if (runs.length > prevRunsRef.current) {
-      setShowSummary(runs[0]);
-    }
-    prevRunsRef.current = runs.length;
-  }, [runs.length]);
+    if (!requested) return;
+    useStore.setState({ runRequested: false });
+    if (!activeRun) handleStart();
+  }, [requested]);
 
-  const handleStartRun = useCallback(() => {
-    setCountdown(runSettings.countdownSeconds);
-  }, [runSettings.countdownSeconds]);
+  const fullscreen = counting || !!activeRun || !!result;
+  useEffect(() => useStore.setState({ runFullscreen: fullscreen }), [fullscreen]);
 
-  useEffect(() => {
-    if (countdown === null) return;
-    if (countdown === 0) {
-      setCountdown(null);
-      const defaultShoe = shoes.find((s) => s.isDefault && !s.retiredDate);
-      startRun(selectedType, selectedActivity, defaultShoe?.id);
-      return;
-    }
-    const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [countdown, selectedType, selectedActivity, startRun, shoes]);
-
-  if (countdown !== null) {
-    return <CountdownOverlay count={countdown} activity={selectedActivity} />;
+  if (counting) {
+    return (
+      <Countdown
+        seconds={runSettings.countdownSeconds}
+        label={`Starting your ${activityNoun(selectedActivity).toLowerCase()}`}
+        onCancel={() => { setCounting(false); stopTracking().catch(() => {}); }}
+        onDone={() => {
+          haptics.start();
+          startRun(selectedType, selectedActivity);
+          speak(`${activityNoun(selectedActivity)} started`);
+          setCounting(false);
+        }}
+      />
+    );
   }
 
-  if (activeRun) {
-    return <ActiveRunView />;
-  }
+  if (activeRun) return <ActiveRun />;
 
-  if (showSummary) {
-    return <RunSummaryView run={showSummary} onClose={() => setShowSummary(null)} />;
-  }
+  const finished = result && runs.find((r) => r.id === result.id);
+  if (finished) return <RunSummary run={finished} onClose={clearRunResult} />;
+
+  const detail = runs.find((r) => r.id === detailId);
 
   return (
     <View style={styles.container}>
       {/* Sub-nav tabs */}
-      <View style={styles.subNav}>
+      <View style={[styles.subNav, { paddingTop: insets.top + spacing.sm }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subNavInner}>
           {([
             { key: 'home' as TabView, label: 'Home', icon: 'home-outline' as const },
@@ -102,7 +109,7 @@ export default function RunScreen() {
           ]).map((tab) => (
             <Pressable
               key={tab.key}
-              onPress={() => setCurrentTab(tab.key)}
+              haptic="select" onPress={() => setCurrentTab(tab.key)}
               style={[styles.subNavTab, currentTab === tab.key && styles.subNavTabActive]}
             >
               <Ionicons
@@ -122,7 +129,7 @@ export default function RunScreen() {
         <RunHomeTab
           selectedType={selectedType} setSelectedType={setSelectedType}
           selectedActivity={selectedActivity} setSelectedActivity={setSelectedActivity}
-          handleStartRun={handleStartRun} setShowDetail={setShowDetail}
+          handleStartRun={handleStart} starting={starting} problem={problem} setShowDetail={(r) => setDetailId(r.id)}
         />
       )}
       {currentTab === 'prs' && <PRsTab />}
@@ -131,31 +138,45 @@ export default function RunScreen() {
       {currentTab === 'achievements' && <AchievementsTab />}
       {currentTab === 'settings' && <SettingsTab />}
 
-      {showDetail && <RunDetailModal run={showDetail} onClose={() => setShowDetail(null)} />}
+      {detail && (
+        <Modal visible animationType="slide" onRequestClose={() => setDetailId(null)} statusBarTranslucent navigationBarTranslucent>
+          <RunSummary run={detail} onClose={() => setDetailId(null)} />
+        </Modal>
+      )}
     </View>
   );
 }
 
 // ===== HOME TAB =====
-function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelectedActivity, handleStartRun, setShowDetail }: {
+function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelectedActivity, handleStartRun, starting, problem, setShowDetail }: {
   selectedType: RunType; setSelectedType: (t: RunType) => void;
   selectedActivity: ActivityType; setSelectedActivity: (a: ActivityType) => void;
-  handleStartRun: () => void; setShowDetail: (r: RunSession) => void;
+  handleStartRun: () => void; starting: boolean; problem: keyof typeof PROBLEMS | null; setShowDetail: (r: RunSession) => void;
 }) {
+  const { width } = useWindowDimensions();
+  const today = useToday();
   const runs = useStore((s) => s.runs);
   const runGoals = useStore((s) => s.runGoals);
+
+  const advanced = useStore((s) => s.runSettings.advanced);
+  const [here, setHere] = useState<RoutePoint[]>([]);
+  const [explore, setExplore] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    locateMe().then((p) => {
+      if (live && p) setHere([{ latitude: p.latitude, longitude: p.longitude, timestamp: 0 }]);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []));
 
   const totalDistance = runs.reduce((s, r) => s + r.distance, 0);
   const totalRuns = runs.length;
   const totalDuration = runs.reduce((s, r) => s + (r.activeDuration || r.duration), 0);
-  const bestPace = runs.length > 0
-    ? Math.min(...runs.filter((r) => r.avgPace > 0).map((r) => r.avgPace))
-    : 0;
+  const paces = runs.filter((r) => r.activityType === 'run' && r.distance >= 1 && r.avgPace > 0).map((r) => r.avgPace);
+  const bestPace = paces.length ? Math.min(...paces) : 0;
 
-  const thisWeekRuns = runs.filter((r) => {
-    const d = new Date(r.date);
-    return d >= new Date(Date.now() - 7 * 86400000);
-  });
+  const monday = weekStartKey(today);
+  const thisWeekRuns = runs.filter((r) => r.date >= monday);
   const weekDistance = thisWeekRuns.reduce((s, r) => s + r.distance, 0);
   const weekTime = thisWeekRuns.reduce((s, r) => s + (r.activeDuration || r.duration), 0);
 
@@ -177,7 +198,7 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
         {ACTIVITY_TYPES.map((a) => (
           <Pressable
             key={a.key}
-            onPress={() => setSelectedActivity(a.key)}
+            haptic="select" onPress={() => setSelectedActivity(a.key)}
             style={[styles.activityBtn, selectedActivity === a.key && styles.activityBtnActive]}
           >
             <Ionicons name={a.icon} size={18} color={selectedActivity === a.key ? '#fff' : colors.text.muted} />
@@ -188,37 +209,47 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
         ))}
       </View>
 
-      {/* Start Button */}
-      <Pressable onPress={handleStartRun} style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
-        <LinearGradient
-          colors={[colors.brand.blue, '#1D4ED8']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-          style={styles.startCard}
-        >
-          <View style={styles.startInner}>
-            <View style={styles.startIconWrap}>
-              <Ionicons name="play" size={32} color="#fff" />
-            </View>
-            <View style={styles.startTextWrap}>
-              <Text style={styles.startTitle}>
-                Start {ACTIVITY_TYPES.find((a) => a.key === selectedActivity)?.label}
-              </Text>
-              <Text style={styles.startSub}>GPS tracking with live stats</Text>
-            </View>
+      {/* Start */}
+      <View style={styles.startCard}>
+        {here.length > 0 ? (
+          <Pressable onPress={() => setExplore(true)} accessibilityLabel="Open map" style={StyleSheet.absoluteFill}>
+            <RouteMap route={here} width={width - spacing.lg * 2} height={300} follow rounded={0} />
+          </Pressable>
+        ) : (
+          <LinearGradient colors={['#16264A', '#101319']} style={StyleSheet.absoluteFill} />
+        )}
+        <LinearGradient colors={['transparent', 'rgba(9,9,11,0.92)']} style={styles.startShade} pointerEvents="none" />
+        <Pressable onPress={handleStartRun} haptic="heavy" style={styles.startBtn} accessibilityLabel={`Start ${activityNoun(selectedActivity)}`}>
+          <Ionicons name="play" size={24} color="#fff" />
+          <Text style={styles.startTitle}>{starting ? 'Finding GPS…' : `Start ${activityNoun(selectedActivity)}`}</Text>
+        </Pressable>
+      </View>
+      {explore && <MapExplorer route={here} live onClose={() => setExplore(false)} />}
+
+      {problem && (
+        <View style={styles.problem}>
+          <Ionicons name="location" size={20} color={colors.status.warning} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.problemTitle}>{PROBLEMS[problem][0]}</Text>
+            <Text style={styles.problemText}>{PROBLEMS[problem][1]}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={24} color="rgba(255,255,255,0.6)" />
-        </LinearGradient>
-      </Pressable>
+          {Platform.OS !== 'web' && (
+            <Pressable onPress={() => Linking.openSettings()} style={styles.problemBtn}>
+              <Text style={styles.problemBtnText}>Settings</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {/* Run Type Selector */}
-      {selectedActivity === 'run' && (
+      {advanced && selectedActivity === 'run' && (
         <>
           <Text style={styles.sectionTitle}>Run Type</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.typeScroll}>
             {RUN_TYPES.map((t) => (
               <Pressable
                 key={t.key}
-                onPress={() => setSelectedType(t.key)}
+                haptic="select" onPress={() => setSelectedType(t.key)}
                 style={[styles.typeCard, selectedType === t.key && styles.typeCardActive]}
               >
                 <Ionicons name={t.icon} size={22}
@@ -265,6 +296,7 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
         <WeekStat value={formatDuration(weekTime)} unit="" label="Time" />
       </View>
 
+      {advanced && (<>
       {/* Training Calendar (last 4 weeks) */}
       <Text style={styles.sectionTitle}>Training Calendar</Text>
       <TrainingCalendar runs={runs} />
@@ -278,32 +310,34 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
         <MiniStat label="Best Pace" value={bestPace > 0 ? `${formatPace(bestPace)}/km` : '--'} icon="trophy-outline" color="#8B5CF6" />
       </View>
 
+      </>)}
+
       {/* Recent Runs */}
       {runs.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Recent Activities</Text>
-          {runs.slice(0, 15).map((r) => (
-            <Pressable key={r.id} onPress={() => setShowDetail(r)}>
+          {runs.slice(0, 20).map((r, i) => (
+            <Appear key={r.id} index={i}><Pressable onPress={() => setShowDetail(r)}>
               <Card style={styles.historyCard}>
                 <View style={styles.historyTop}>
                   <View style={styles.historyLeft}>
                     <View style={styles.historyIconWrap}>
                       <Ionicons
-                        name={getActivityIcon(r.activityType)}
+                        name={activityIcon(r.activityType)}
                         size={18} color={colors.brand.blue}
                       />
                     </View>
                     <View>
                       <Text style={styles.historyTitle}>
-                        {getRunTypeLabel(r.runType)} {getActivityLabel(r.activityType)}
+                        {activityTitle(r)}
                       </Text>
-                      <Text style={styles.historyDate}>{formatRunDate(r.date)}</Text>
+                      <Text style={styles.historyDate}>{relativeDay(r.date)}</Text>
                     </View>
                   </View>
                   {r.perceivedEffort && (
                     <View style={styles.effortBadge}>
-                      <Ionicons name="heart" size={10} color={getEffortColor(r.perceivedEffort)} />
-                      <Text style={[styles.effortText, { color: getEffortColor(r.perceivedEffort) }]}>
+                      <Ionicons name="heart" size={10} color={effortColor(r.perceivedEffort)} />
+                      <Text style={[styles.effortText, { color: effortColor(r.perceivedEffort) }]}>
                         {r.perceivedEffort}
                       </Text>
                     </View>
@@ -319,37 +353,32 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
                   <View style={styles.historyMapWrap}>
                     <RouteMap
                       route={r.route}
-                      width={SCREEN_WIDTH - spacing.lg * 4}
-                      height={80}
-                      strokeColor={colors.brand.blue}
-                      strokeWidth={2}
-                      showDots padding={10}
+                      width={width - spacing.lg * 4}
+                      height={130} strokeWidth={3}
                     />
                   </View>
                 )}
               </Card>
-            </Pressable>
+            </Pressable></Appear>
           ))}
         </>
       )}
-      <View style={{ height: 40 }} />
+      <ModeSwitch more="Show run types, calendar and all-time stats" less="Show less" />
+      <View style={{ height: 70 }} />
     </ScrollView>
   );
 }
 
 // ===== TRAINING CALENDAR =====
 function TrainingCalendar({ runs }: { runs: RunSession[] }) {
-  const weeks = 4;
-  const today = new Date();
-  const days: { date: Date; distance: number }[] = [];
-
-  for (let i = weeks * 7 - 1; i >= 0; i--) {
-    const d = new Date(today.getTime() - i * 86400000);
-    const dateStr = d.toISOString().split('T')[0];
-    const dayRuns = runs.filter((r) => r.date === dateStr);
-    const dist = dayRuns.reduce((s, r) => s + r.distance, 0);
-    days.push({ date: d, distance: dist });
-  }
+  const today = useToday();
+  const first = shiftDay(weekStartKey(today), -21);
+  const byDay = new Map<string, number>();
+  runs.forEach((r) => byDay.set(r.date, (byDay.get(r.date) ?? 0) + r.distance));
+  const days = Array.from({ length: 28 }, (_, i) => {
+    const key = shiftDay(first, i);
+    return { key, distance: byDay.get(key) ?? 0 };
+  });
 
   const maxDist = Math.max(...days.map((d) => d.distance), 1);
   const dayNames = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -364,12 +393,13 @@ function TrainingCalendar({ runs }: { runs: RunSession[] }) {
       <View style={styles.calGrid}>
         {days.map((day, i) => {
           const intensity = day.distance / maxDist;
-          const isToday = day.date.toDateString() === today.toDateString();
+          const isToday = day.key === today;
           return (
             <View
-              key={i}
+              key={day.key}
               style={[
                 styles.calCell,
+                day.key > today && { opacity: 0.35 },
                 day.distance > 0 && { backgroundColor: `rgba(59,130,246,${0.2 + intensity * 0.8})` },
                 isToday && styles.calCellToday,
               ]}
@@ -399,7 +429,7 @@ function PRsTab() {
         <Card style={styles.emptyCard}>
           <Ionicons name="trophy-outline" size={48} color={colors.text.muted} />
           <Text style={styles.emptyText}>Complete runs to set PRs</Text>
-          <Text style={styles.emptySub}>PRs are tracked at 1K, 5K, 10K, Half & Full Marathon</Text>
+          <Text style={styles.emptySub}>Your fastest 1K, 5K, 10K, half and full marathon are found inside every run</Text>
         </Card>
       ) : (
         runningPRs.map((pr) => (
@@ -411,12 +441,12 @@ function PRsTab() {
                 </View>
                 <View>
                   <Text style={styles.prLabel}>{PR_LABELS[pr.distance] || pr.distance}</Text>
-                  <Text style={styles.prDate}>{pr.date}</Text>
+                  <Text style={styles.prDate}>{relativeDay(pr.date)}</Text>
                 </View>
               </View>
               <View style={styles.prRight}>
-                <Text style={styles.prTime}>{formatDuration(pr.time)}</Text>
-                <Text style={styles.prPace}>{formatPace(pr.pace)}/km</Text>
+                <Text style={styles.prTime}>{pr.distance === 'longest' ? `${pr.distanceKm.toFixed(2)} km` : formatDuration(pr.time)}</Text>
+                <Text style={styles.prPace}>{pr.distance === 'longest' ? formatDuration(pr.time) : `${formatPace(pr.pace)}/km`}</Text>
               </View>
             </View>
           </Card>
@@ -437,12 +467,9 @@ function GoalsTab() {
   const [goalMetric, setGoalMetric] = useState<'distance' | 'count' | 'time'>('distance');
   const [goalTarget, setGoalTarget] = useState('');
 
-  const thisWeekRuns = runs.filter((r) => new Date(r.date) >= new Date(Date.now() - 7 * 86400000));
-  const thisMonthRuns = runs.filter((r) => {
-    const d = new Date(r.date);
-    const now = new Date();
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  });
+  const today = useToday();
+  const thisWeekRuns = runs.filter((r) => r.date >= weekStartKey(today));
+  const thisMonthRuns = runs.filter((r) => r.date.startsWith(today.slice(0, 7)));
 
   const getProgress = (goal: typeof runGoals[0]) => {
     const relevantRuns = goal.type === 'weekly' ? thisWeekRuns : thisMonthRuns;
@@ -486,7 +513,7 @@ function GoalsTab() {
                       : `${formatDuration(progress)} / ${formatDuration(goal.target)}`}
                   </Text>
                 </View>
-                <Pressable onPress={() => deleteRunGoal(goal.id)}>
+                <Pressable onPress={() => confirm('Delete goal?', 'Your activities are not affected.', 'Delete', () => deleteRunGoal(goal.id))} haptic="none">
                   <Ionicons name="trash-outline" size={18} color={colors.status.error} />
                 </Pressable>
               </View>
@@ -506,15 +533,7 @@ function GoalsTab() {
       )}
 
       {/* Add Goal Modal */}
-      <Modal visible={showAdd} transparent animationType="slide" onRequestClose={() => setShowAdd(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New Goal</Text>
-              <Pressable onPress={() => setShowAdd(false)}>
-                <Ionicons name="close" size={24} color={colors.text.primary} />
-              </Pressable>
-            </View>
+      <Sheet visible={showAdd} onClose={() => setShowAdd(false)} title="New goal">
             <Text style={styles.settingLabel}>Period</Text>
             <View style={styles.chipRow}>
               {(['weekly', 'monthly'] as const).map((t) => (
@@ -552,8 +571,8 @@ function GoalsTab() {
             />
             <Pressable
               onPress={() => {
-                const target = parseFloat(goalTarget);
-                if (!target) return;
+                const target = parseNum(goalTarget);
+                if (!target) { haptics.error(); toast('Enter a target first'); return; }
                 addRunGoal({ type: goalType, metric: goalMetric, target: goalMetric === 'time' ? target * 60 : target, isActive: true });
                 setShowAdd(false);
                 setGoalTarget('');
@@ -562,9 +581,7 @@ function GoalsTab() {
             >
               <Text style={styles.saveGoalText}>Save Goal</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          </Sheet>
     </ScrollView>
   );
 }
@@ -574,6 +591,7 @@ function GearTab() {
   const shoes = useStore((s) => s.shoes);
   const addShoe = useStore((s) => s.addShoe);
   const retireShoe = useStore((s) => s.retireShoe);
+  const updateShoe = useStore((s) => s.updateShoe);
   const deleteShoe = useStore((s) => s.deleteShoe);
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState('');
@@ -634,12 +652,17 @@ function GearTab() {
               </View>
               <View style={styles.shoeActions}>
                 <Text style={styles.shoeRuns}>{shoe.totalRuns} runs</Text>
+                {!shoe.retiredDate && !shoe.isDefault && (
+                  <Pressable onPress={() => updateShoe(shoe.id, { isDefault: true })}>
+                    <Text style={styles.defaultText}>Set default</Text>
+                  </Pressable>
+                )}
                 {!shoe.retiredDate ? (
                   <Pressable onPress={() => retireShoe(shoe.id)}>
                     <Text style={styles.retireText}>Retire</Text>
                   </Pressable>
                 ) : (
-                  <Pressable onPress={() => deleteShoe(shoe.id)}>
+                  <Pressable onPress={() => confirm('Delete shoe?', 'Its distance history will be lost.', 'Delete', () => deleteShoe(shoe.id))} haptic="none">
                     <Text style={styles.retireText}>Delete</Text>
                   </Pressable>
                 )}
@@ -650,16 +673,8 @@ function GearTab() {
       )}
 
       {/* Add Shoe Modal */}
-      <Modal visible={showAdd} transparent animationType="slide" onRequestClose={() => setShowAdd(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowAdd(false)}>
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Shoe</Text>
-              <Pressable onPress={() => setShowAdd(false)}>
-                <Ionicons name="close" size={24} color={colors.text.primary} />
-              </Pressable>
-            </View>
-            <ScrollView keyboardShouldPersistTaps="handled">
+      <Sheet visible={showAdd} onClose={() => setShowAdd(false)} title="Add shoe">
+            
               <Text style={styles.settingLabel}>Shoe Name</Text>
               <TextInput style={styles.textInput} value={name} onChangeText={setName}
                 placeholder="Nike Pegasus 40" placeholderTextColor={colors.text.muted} />
@@ -677,8 +692,8 @@ function GearTab() {
               </View>
               <Pressable
                 onPress={() => {
-                  if (!name.trim()) return;
-                  addShoe({ name, brand, maxDistance: parseInt(maxDist) || 800, isDefault });
+                  if (!name.trim()) { haptics.error(); toast('Give your shoe a name'); return; }
+                  addShoe({ name: name.trim(), brand: brand.trim(), maxDistance: parseNum(maxDist) || 800, isDefault });
                   setShowAdd(false);
                   setName(''); setBrand(''); setMaxDist('800'); setIsDefault(false);
                 }}
@@ -686,10 +701,8 @@ function GearTab() {
               >
                 <Text style={styles.saveGoalText}>Add Shoe</Text>
               </Pressable>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+            
+          </Sheet>
     </ScrollView>
   );
 }
@@ -760,481 +773,61 @@ function SettingsTab() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.screenTitle}>Run Settings</Text>
-
-      <Card style={styles.settingCard}>
-        <View style={styles.switchRow}>
-          <View>
-            <Text style={styles.settingName}>Auto-Pause</Text>
-            <Text style={styles.settingDesc}>Pause when you stop moving</Text>
-          </View>
-          <Switch value={settings.autoPause} onValueChange={(v) => update({ autoPause: v })}
-            trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }} thumbColor="#fff" />
-        </View>
-      </Card>
-
-      <Card style={styles.settingCard}>
-        <View style={styles.switchRow}>
-          <View>
-            <Text style={styles.settingName}>Audio Cues</Text>
-            <Text style={styles.settingDesc}>Voice feedback every km</Text>
-          </View>
-          <Switch value={settings.audioCues} onValueChange={(v) => update({ audioCues: v })}
-            trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }} thumbColor="#fff" />
-        </View>
-      </Card>
-
-      <Card style={styles.settingCard}>
-        <View style={styles.switchRow}>
-          <View>
-            <Text style={styles.settingName}>Haptic Feedback</Text>
-            <Text style={styles.settingDesc}>Vibrate on km splits</Text>
-          </View>
-          <Switch value={settings.hapticFeedback} onValueChange={(v) => update({ hapticFeedback: v })}
-            trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }} thumbColor="#fff" />
-        </View>
-      </Card>
-
+      <SettingSwitch
+        title="Vibration" desc="Buzz on start, every km, pause and taps" value={settings.haptics}
+        onChange={(v) => { update({ haptics: v }); if (v) haptics.split(); }}
+      />
+      <SettingSwitch
+        title="Voice updates" desc="Speak your time and pace every km" value={settings.audioCues}
+        onChange={(v) => { update({ audioCues: v }); if (v) speak('Voice updates on'); }}
+      />
+      <SettingSwitch
+        title="Auto-pause" desc="Stop the clock when you stop moving" value={settings.autoPause}
+        onChange={(v) => update({ autoPause: v })}
+      />
+      <SettingSwitch
+        title="Advanced mode" desc="Show every stat and option across the app" value={settings.advanced}
+        onChange={(v) => update({ advanced: v })}
+      />
+      <SettingSwitch
+        title="Street maps" desc="Loads map images from OpenStreetMap, which sees the area shown. Off draws your route only."
+        value={settings.mapTiles} onChange={(v) => update({ mapTiles: v })}
+      />
       <Card style={styles.settingCard}>
         <Text style={styles.settingName}>Countdown</Text>
-        <View style={styles.chipRow}>
+        <View style={[styles.chipRow, { marginTop: spacing.sm }]}>
           {[3, 5, 10].map((s) => (
-            <Pressable key={s}
-              onPress={() => update({ countdownSeconds: s })}
+            <Pressable key={s} haptic="select" onPress={() => update({ countdownSeconds: s })}
               style={[styles.chip, settings.countdownSeconds === s && styles.chipActive]}>
               <Text style={[styles.chipText, settings.countdownSeconds === s && styles.chipTextActive]}>{s}s</Text>
             </Pressable>
           ))}
         </View>
       </Card>
-
-      <Card style={styles.settingCard}>
-        <Text style={styles.settingName}>Auto-Pause Speed</Text>
-        <Text style={styles.settingDesc}>Pause below this speed (km/h)</Text>
-        <View style={styles.chipRow}>
-          {[0.5, 1.0, 1.5, 2.0].map((s) => (
-            <Pressable key={s}
-              onPress={() => update({ autoPauseSpeed: s })}
-              style={[styles.chip, settings.autoPauseSpeed === s && styles.chipActive]}>
-              <Text style={[styles.chipText, settings.autoPauseSpeed === s && styles.chipTextActive]}>{s}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Card>
-
-      <Card style={styles.settingCard}>
-        <View style={styles.switchRow}>
-          <View>
-            <Text style={styles.settingName}>Show Cadence</Text>
-            <Text style={styles.settingDesc}>Display steps per minute</Text>
-          </View>
-          <Switch value={settings.showCadence} onValueChange={(v) => update({ showCadence: v })}
-            trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }} thumbColor="#fff" />
-        </View>
-      </Card>
     </ScrollView>
   );
 }
 
-// ===== COUNTDOWN =====
-function CountdownOverlay({ count, activity }: { count: number; activity: ActivityType }) {
-  return (
-    <View style={styles.countdownContainer}>
-      <LinearGradient colors={[colors.brand.blue + '40', colors.bg.primary]} style={styles.countdownGrad}>
-        <Text style={styles.countdownLabel}>GET READY</Text>
-        <Text style={styles.countdownNum}>{count === 0 ? 'GO!' : count}</Text>
-        <Text style={styles.countdownSub}>
-          {count > 0 ? `Starting ${getActivityLabel(activity)}...` : "Let's go!"}
-        </Text>
-      </LinearGradient>
-    </View>
-  );
-}
-
-// ===== ACTIVE RUN VIEW =====
-function ActiveRunView() {
-  const activeRun = useStore((s) => s.activeRun)!;
-  const updateRunPosition = useStore((s) => s.updateRunPosition);
-  const pauseRun = useStore((s) => s.pauseRun);
-  const resumeRun = useStore((s) => s.resumeRun);
-  const completeRun = useStore((s) => s.completeRun);
-  const settings = useStore((s) => s.runSettings);
-  const prevSplitCount = useRef(activeRun.splits.length);
-
-  const [elapsed, setElapsed] = useState(0);
-  const [showStopConfirm, setShowStopConfirm] = useState(false);
-  const [showEffortRating, setShowEffortRating] = useState(false);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const totalElapsed = (Date.now() - new Date(activeRun.startTime).getTime()) / 1000;
-      let pausedTime = activeRun.pausedTime;
-      if (activeRun.status === 'paused' && activeRun.lastPausedAt) {
-        pausedTime += (Date.now() - activeRun.lastPausedAt) / 1000;
-      }
-      setElapsed(Math.floor(totalElapsed - pausedTime));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [activeRun.startTime, activeRun.pausedTime, activeRun.status, activeRun.lastPausedAt]);
-
-  // Audio cue on new split
-  useEffect(() => {
-    if (activeRun.splits.length > prevSplitCount.current && settings.audioCues) {
-      const lastSplit = activeRun.splits[activeRun.splits.length - 1];
-      speakCue(`Kilometer ${lastSplit.km}. Pace ${formatPace(lastSplit.pace)} per kilometer.`);
-    }
-    prevSplitCount.current = activeRun.splits.length;
-  }, [activeRun.splits.length, settings.audioCues]);
-
-  useEffect(() => {
-    if (activeRun.status !== 'active') return;
-    let watchId: any;
-    const startTracking = async () => {
-      if (Platform.OS === 'web') {
-        if ('geolocation' in navigator) {
-          watchId = navigator.geolocation.watchPosition(
-            (pos) => updateRunPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.altitude ?? undefined, pos.coords.speed ?? undefined),
-            () => {},
-            { enableHighAccuracy: true }
-          );
-        }
-      } else {
-        try {
-          const Location = require('expo-location');
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          if (status !== 'granted') return;
-          watchId = await Location.watchPositionAsync(
-            { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5, timeInterval: 3000 },
-            (loc: any) => updateRunPosition(loc.coords.latitude, loc.coords.longitude, loc.coords.altitude ?? undefined, loc.coords.speed ?? undefined)
-          );
-        } catch {}
-      }
-    };
-    startTracking();
-    return () => {
-      if (watchId) {
-        if (Platform.OS === 'web' && 'geolocation' in navigator) navigator.geolocation.clearWatch(watchId);
-        else if (watchId?.remove) watchId.remove();
-      }
-    };
-  }, [activeRun.status, updateRunPosition]);
-
-  const handleStop = () => {
-    if (activeRun.distance < 0.01 && elapsed < 10) {
-      completeRun(); return;
-    }
-    setShowStopConfirm(true);
-  };
-
-  const handleFinish = () => {
-    setShowStopConfirm(false);
-    setShowEffortRating(true);
-  };
-
-  const isPaused = activeRun.status === 'paused';
-  const currentSplit = Math.floor(activeRun.distance) + 1;
-
-  return (
-    <View style={styles.activeContainer}>
-      {/* Status Bar */}
-      <View style={styles.statusBar}>
-        <View style={[styles.statusDot, !isPaused && styles.statusDotActive]} />
-        <Text style={styles.statusText}>
-          {activeRun.isAutoPaused ? 'AUTO-PAUSED' : isPaused ? 'PAUSED' : 'RUNNING'}
-        </Text>
-        <View style={styles.statusBadges}>
-          <Text style={styles.runTypeLabel}>{getRunTypeLabel(activeRun.runType)}</Text>
-          <Text style={styles.activityBadge}>{getActivityLabel(activeRun.activityType)}</Text>
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
-        {/* Timer */}
-        <View style={styles.primaryStats}>
-          <Text style={styles.bigTime}>{formatDuration(elapsed)}</Text>
-          <View style={styles.primaryRow}>
-            <View style={styles.primaryStat}>
-              <Text style={styles.primaryValue}>{activeRun.distance.toFixed(2)}</Text>
-              <Text style={styles.primaryUnit}>km</Text>
-            </View>
-            <View style={styles.primaryDivider} />
-            <View style={styles.primaryStat}>
-              <Text style={styles.primaryValue}>{formatPace(activeRun.avgPace)}</Text>
-              <Text style={styles.primaryUnit}>avg pace /km</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Stats Grid */}
-        <View style={styles.secondaryGrid}>
-          <ActiveStatBox label="Current Pace" value={formatPace(activeRun.currentPace)} unit="/km" />
-          <ActiveStatBox label="Speed" value={activeRun.currentSpeed.toFixed(1)} unit="km/h" />
-          <ActiveStatBox label="Calories" value={activeRun.calories.toString()} unit="kcal" />
-          <ActiveStatBox label="Elevation" value={(activeRun.elevationGain || 0).toFixed(0)} unit="m ↑" />
-        </View>
-
-        {/* Split Banner */}
-        <View style={styles.splitBanner}>
-          <Ionicons name="flag-outline" size={16} color={colors.brand.blue} />
-          <Text style={styles.splitText}>
-            KM {currentSplit} &middot; {activeRun.splits.length > 0
-              ? `Last: ${formatPace(activeRun.splits[activeRun.splits.length - 1].pace)}/km`
-              : 'First km in progress'}
-          </Text>
-        </View>
-
-        {/* Auto-pause indicator */}
-        {settings.autoPause && (
-          <View style={[styles.autoPauseBar, activeRun.isAutoPaused && styles.autoPauseBarActive]}>
-            <Ionicons name={activeRun.isAutoPaused ? 'pause-circle' : 'play-circle'} size={14}
-              color={activeRun.isAutoPaused ? colors.status.warning : colors.text.muted} />
-            <Text style={[styles.autoPauseText, activeRun.isAutoPaused && { color: colors.status.warning }]}>
-              Auto-pause {activeRun.isAutoPaused ? 'active' : 'enabled'}
-            </Text>
-          </View>
-        )}
-
-        {/* Route Map */}
-        {activeRun.route.length > 2 && (
-          <View style={styles.miniMapWrap}>
-            <RouteMap route={activeRun.route}
-              width={SCREEN_WIDTH - spacing.xxl * 2} height={120}
-              strokeColor={colors.brand.blue} strokeWidth={2.5} showDots padding={12} />
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Controls */}
-      <View style={styles.controlRow}>
-        {isPaused ? (
-          <>
-            <Pressable onPress={resumeRun} style={[styles.controlBtn, styles.resumeBtn]}>
-              <Ionicons name="play" size={36} color="#fff" />
-            </Pressable>
-            <Pressable onPress={handleStop} style={[styles.controlBtn, styles.stopBtn]}>
-              <Ionicons name="stop" size={28} color="#fff" />
-            </Pressable>
-          </>
-        ) : (
-          <Pressable onPress={pauseRun} style={[styles.controlBtn, styles.pauseBtn]}>
-            <Ionicons name="pause" size={36} color="#fff" />
-          </Pressable>
-        )}
-      </View>
-
-      {/* Stop Confirmation */}
-      <Modal visible={showStopConfirm} transparent animationType="fade" onRequestClose={() => setShowStopConfirm(false)}>
-        <View style={styles.confirmOverlay}>
-          <View style={styles.confirmBox}>
-            <Text style={styles.confirmTitle}>Finish {getActivityLabel(activeRun.activityType)}?</Text>
-            <Text style={styles.confirmDesc}>
-              {activeRun.distance.toFixed(2)} km in {formatDuration(elapsed)}
-            </Text>
-            <View style={styles.confirmRow}>
-              <Pressable onPress={() => setShowStopConfirm(false)} style={[styles.confirmBtn, styles.confirmBtnCancel]}>
-                <Text style={styles.confirmBtnCancelText}>Resume</Text>
-              </Pressable>
-              <Pressable onPress={handleFinish} style={[styles.confirmBtn, styles.confirmBtnFinish]}>
-                <Text style={styles.confirmBtnFinishText}>Finish</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Effort Rating Modal */}
-      <EffortRatingModal visible={showEffortRating}
-        onSubmit={(effort) => { setShowEffortRating(false); completeRun(effort); }}
-        onSkip={() => { setShowEffortRating(false); completeRun(); }}
-      />
-    </View>
-  );
-}
-
-// ===== EFFORT RATING MODAL =====
-function EffortRatingModal({ visible, onSubmit, onSkip }: {
-  visible: boolean; onSubmit: (effort: number) => void; onSkip: () => void;
+function SettingSwitch({ title, desc, value, onChange }: {
+  title: string; desc: string; value: boolean; onChange: (v: boolean) => void;
 }) {
-  const [effort, setEffort] = useState(5);
-  const labels = ['', 'Very Easy', 'Easy', 'Light', 'Moderate', 'Moderate', 'Hard', 'Hard', 'Very Hard', 'Maximal', 'All Out'];
-
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onSkip}>
-      <View style={styles.confirmOverlay}>
-        <View style={styles.confirmBox}>
-          <Text style={styles.confirmTitle}>How did it feel?</Text>
-          <Text style={styles.effortLabel}>{labels[effort]}</Text>
-          <View style={styles.effortRow}>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-              <Pressable key={n} onPress={() => setEffort(n)}
-                style={[styles.effortDot, effort === n && { backgroundColor: getEffortColor(n) }]}>
-                <Text style={[styles.effortDotText, effort === n && { color: '#fff' }]}>{n}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pressable onPress={() => onSubmit(effort)} style={[styles.confirmBtn, styles.confirmBtnFinish, { width: '100%', marginTop: spacing.lg }]}>
-            <Text style={styles.confirmBtnFinishText}>Save</Text>
-          </Pressable>
-          <Pressable onPress={onSkip} style={{ marginTop: spacing.md }}>
-            <Text style={{ color: colors.text.muted, fontSize: fontSize.sm }}>Skip</Text>
-          </Pressable>
+    <Card style={styles.settingCard}>
+      <View style={styles.switchRow}>
+        <View style={{ flex: 1, marginRight: spacing.md }}>
+          <Text style={styles.settingName}>{title}</Text>
+          <Text style={styles.settingDesc}>{desc}</Text>
         </View>
+        <Switch
+          value={value} onValueChange={(v) => { haptics.select(); onChange(v); }} accessibilityLabel={title}
+          trackColor={{ false: colors.bg.elevated, true: colors.brand.blue }} thumbColor="#fff"
+        />
       </View>
-    </Modal>
-  );
-}
-
-// ===== RUN SUMMARY VIEW =====
-function RunSummaryView({ run, onClose }: { run: RunSession; onClose: () => void }) {
-  const shoes = useStore((s) => s.shoes);
-  const shoe = shoes.find((s) => s.id === run.shoeId);
-
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.summaryContent}>
-      <View style={styles.summaryHeader}>
-        <View>
-          <Text style={styles.summaryTitle}>
-            {getRunTypeLabel(run.runType)} {getActivityLabel(run.activityType)}
-          </Text>
-          <Text style={styles.summaryDate}>{formatRunDate(run.date)}</Text>
-          {run.perceivedEffort && (
-            <View style={[styles.effortBadgeLg, { backgroundColor: getEffortColor(run.perceivedEffort) + '20' }]}>
-              <Ionicons name="heart" size={14} color={getEffortColor(run.perceivedEffort)} />
-              <Text style={[styles.effortBadgeLgText, { color: getEffortColor(run.perceivedEffort) }]}>
-                Effort: {run.perceivedEffort}/10
-              </Text>
-            </View>
-          )}
-        </View>
-        <Pressable onPress={onClose} style={styles.closeBtn}>
-          <Ionicons name="close" size={24} color={colors.text.primary} />
-        </Pressable>
-      </View>
-
-      {/* Route Map */}
-      {run.route.length > 2 && (
-        <Card style={styles.summaryMapCard}>
-          <RouteMap route={run.route}
-            width={SCREEN_WIDTH - spacing.lg * 4} height={MAP_HEIGHT}
-            strokeColor={colors.brand.blue} strokeWidth={3} showDots />
-        </Card>
-      )}
-
-      {/* Key Stats */}
-      <View style={styles.keyStatsRow}>
-        <KeyStat label="Distance" value={run.distance.toFixed(2)} unit="km" big />
-        <KeyStat label="Time" value={formatDuration(run.activeDuration || run.duration)} unit="" big />
-        <KeyStat label="Avg Pace" value={formatPace(run.avgPace)} unit="/km" big />
-      </View>
-
-      {/* Elevation Profile */}
-      {run.route.some((p) => p.altitude !== undefined) && (
-        <Card style={styles.detailCard}>
-          <Text style={styles.detailTitle}>Elevation Profile</Text>
-          <ElevationChart route={run.route} width={SCREEN_WIDTH - spacing.lg * 4} height={120} />
-          <View style={styles.elevStats}>
-            <View style={styles.elevStat}>
-              <Ionicons name="arrow-up" size={14} color={colors.accent.green} />
-              <Text style={styles.elevValue}>{(run.elevationGain || 0).toFixed(0)}m</Text>
-            </View>
-            <View style={styles.elevStat}>
-              <Ionicons name="arrow-down" size={14} color={colors.status.error} />
-              <Text style={styles.elevValue}>{(run.elevationLoss || 0).toFixed(0)}m</Text>
-            </View>
-          </View>
-        </Card>
-      )}
-
-      {/* Pace Chart */}
-      {run.splits.length > 1 && (
-        <Card style={styles.detailCard}>
-          <Text style={styles.detailTitle}>Pace Analysis</Text>
-          <PaceChart splits={run.splits} width={SCREEN_WIDTH - spacing.lg * 4} height={140} />
-        </Card>
-      )}
-
-      {/* Details */}
-      <Card style={styles.detailCard}>
-        <Text style={styles.detailTitle}>Details</Text>
-        <View style={styles.detailGrid}>
-          <DetailRow label="Avg Speed" value={`${run.avgSpeed.toFixed(1)} km/h`} />
-          <DetailRow label="Max Speed" value={`${(run.maxSpeed || 0).toFixed(1)} km/h`} />
-          <DetailRow label="Calories" value={`${run.calories} kcal`} />
-          <DetailRow label="Elevation Gain" value={`${(run.elevationGain || 0).toFixed(0)} m`} />
-          <DetailRow label="Elevation Loss" value={`${(run.elevationLoss || 0).toFixed(0)} m`} />
-          <DetailRow label="Total Time" value={formatDuration(run.duration)} />
-          <DetailRow label="Active Time" value={formatDuration(run.activeDuration || run.duration)} />
-          {run.pausedTime > 0 && <DetailRow label="Paused Time" value={formatDuration(run.pausedTime)} />}
-          {run.effortScore ? <DetailRow label="Effort Score" value={`${run.effortScore}/10`} /> : null}
-          <DetailRow label="GPS Points" value={run.route.length.toString()} />
-          <DetailRow label="Activity" value={getActivityLabel(run.activityType)} />
-          {shoe && <DetailRow label="Shoe" value={shoe.name} />}
-        </View>
-      </Card>
-
-      {/* Splits */}
-      {run.splits.length > 0 && (
-        <Card style={styles.detailCard}>
-          <Text style={styles.detailTitle}>Splits</Text>
-          <View style={styles.splitsHeader}>
-            <Text style={[styles.splitColHead, { flex: 0.5 }]}>KM</Text>
-            <Text style={[styles.splitColHead, { flex: 1 }]}>PACE</Text>
-            <Text style={[styles.splitColHead, { flex: 1 }]}>TIME</Text>
-          </View>
-          {run.splits.map((split, i) => {
-            const fastestPace = Math.min(...run.splits.map((s) => s.pace));
-            const slowestPace = Math.max(...run.splits.map((s) => s.pace));
-            const range = slowestPace - fastestPace || 1;
-            const pct = 1 - (split.pace - fastestPace) / range;
-            const barColor = pct > 0.7 ? colors.accent.green : pct > 0.3 ? colors.status.warning : colors.status.error;
-            return (
-              <View key={i} style={styles.splitRow}>
-                <Text style={[styles.splitCol, { flex: 0.5 }]}>{split.km}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.splitCol}>{formatPace(split.pace)}/km</Text>
-                  <View style={styles.splitBar}>
-                    <View style={[styles.splitBarFill, { width: `${pct * 100}%`, backgroundColor: barColor }]} />
-                  </View>
-                </View>
-                <Text style={[styles.splitCol, { flex: 1 }]}>{formatDuration(split.duration)}</Text>
-              </View>
-            );
-          })}
-        </Card>
-      )}
-
-      <Pressable onPress={onClose} style={styles.doneBtn}>
-        <LinearGradient colors={[colors.brand.blue, '#1D4ED8']} style={styles.doneBtnGrad}>
-          <Text style={styles.doneBtnText}>Done</Text>
-        </LinearGradient>
-      </Pressable>
-      <View style={{ height: 40 }} />
-    </ScrollView>
-  );
-}
-
-function RunDetailModal({ run, onClose }: { run: RunSession; onClose: () => void }) {
-  return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          <RunSummaryView run={run} onClose={onClose} />
-        </View>
-      </View>
-    </Modal>
+    </Card>
   );
 }
 
 // ===== HELPER COMPONENTS =====
-function ActiveStatBox({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return (
-    <View style={styles.activeStatBox}>
-      <Text style={styles.activeStatLabel}>{label}</Text>
-      <Text style={styles.activeStatValue}>{value}</Text>
-      <Text style={styles.activeStatUnit}>{unit}</Text>
-    </View>
-  );
-}
-
 function MiniStat({ label, value, icon, color }: {
   label: string; value: string; icon: keyof typeof Ionicons.glyphMap; color: string;
 }) {
@@ -1266,65 +859,6 @@ function HistoryStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function KeyStat({ label, value, unit, big }: { label: string; value: string; unit: string; big?: boolean }) {
-  return (
-    <View style={styles.keyStat}>
-      <Text style={styles.keyStatLabel}>{label}</Text>
-      <Text style={[styles.keyStatValue, big && styles.keyStatValueBig]}>{value}</Text>
-      <Text style={styles.keyStatUnit}>{unit}</Text>
-    </View>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
-    </View>
-  );
-}
-
-// ===== UTILITY FUNCTIONS =====
-function speakCue(text: string) {
-  if (Platform.OS === 'web' && 'speechSynthesis' in window) {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.9;
-    utterance.pitch = 1;
-    window.speechSynthesis.speak(utterance);
-  }
-}
-
-function getRunTypeLabel(type?: RunType | string): string {
-  return RUN_TYPES.find((t) => t.key === type)?.label || 'Easy';
-}
-
-function getActivityLabel(type?: ActivityType): string {
-  return ACTIVITY_TYPES.find((a) => a.key === type)?.label || 'Run';
-}
-
-function getActivityIcon(type?: ActivityType): keyof typeof Ionicons.glyphMap {
-  return ACTIVITY_TYPES.find((a) => a.key === type)?.icon || 'footsteps';
-}
-
-function getEffortColor(effort: number): string {
-  if (effort <= 3) return colors.accent.green;
-  if (effort <= 5) return colors.brand.blue;
-  if (effort <= 7) return colors.status.warning;
-  return colors.status.error;
-}
-
-function formatRunDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
-}
-
 // ===== STYLES =====
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg.primary },
@@ -1335,7 +869,7 @@ const styles = StyleSheet.create({
   },
 
   // Sub-nav
-  subNav: { paddingTop: 56, backgroundColor: colors.bg.secondary, borderBottomWidth: 1, borderBottomColor: colors.border.subtle, zIndex: 10 },
+  subNav: { backgroundColor: colors.bg.secondary, borderBottomWidth: 1, borderBottomColor: colors.border.subtle, zIndex: 10 },
   subNavInner: { paddingHorizontal: spacing.md, gap: spacing.xs },
   subNavTab: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -1358,19 +892,13 @@ const styles = StyleSheet.create({
   activityBtnTextActive: { color: '#fff' },
 
   // Start Card
-  startCard: {
-    borderRadius: radius.lg, padding: spacing.xl, marginBottom: spacing.xl,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  startCard: { height: 300, borderRadius: radius.xl, overflow: 'hidden', marginBottom: spacing.xl, justifyContent: 'flex-end', backgroundColor: '#16181D' },
+  startShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 150 },
+  startBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, height: 60, margin: spacing.lg,
+    borderRadius: radius.full, backgroundColor: colors.brand.blue,
   },
-  startInner: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  startIconWrap: {
-    width: 56, height: 56, borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
-    marginRight: spacing.lg,
-  },
-  startTextWrap: { flex: 1 },
   startTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: '#fff' },
-  startSub: { fontSize: fontSize.sm, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
 
   sectionTitle: {
     fontSize: fontSize.lg, fontWeight: fontWeight.semibold,
@@ -1381,6 +909,15 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 18,
     backgroundColor: colors.brand.blueBg, alignItems: 'center', justifyContent: 'center',
   },
+
+  problem: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, marginBottom: spacing.xl,
+    backgroundColor: colors.status.warningBg, borderRadius: radius.lg,
+  },
+  problemTitle: { color: colors.text.primary, fontSize: fontSize.md, fontWeight: fontWeight.semibold },
+  problemText: { color: colors.text.secondary, fontSize: fontSize.sm, marginTop: 2 },
+  problemBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, backgroundColor: colors.bg.elevated },
+  problemBtnText: { color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
 
   // Run Type
   typeScroll: { marginBottom: spacing.xl },
@@ -1503,6 +1040,7 @@ const styles = StyleSheet.create({
   shoeMax: { fontSize: fontSize.sm, color: colors.text.muted },
   shoeActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
   shoeRuns: { fontSize: fontSize.xs, color: colors.text.muted },
+  defaultText: { fontSize: fontSize.xs, color: colors.brand.blueLight },
   retireText: { fontSize: fontSize.xs, color: colors.status.error },
 
   // Achievements
@@ -1565,132 +1103,9 @@ const styles = StyleSheet.create({
   },
   emptyBtnText: { color: colors.brand.blue, fontWeight: fontWeight.semibold, fontSize: fontSize.sm },
 
-  // Countdown
-  countdownContainer: { flex: 1, backgroundColor: colors.bg.primary },
-  countdownGrad: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  countdownLabel: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.muted, letterSpacing: 4, marginBottom: spacing.xl },
-  countdownNum: { fontSize: 120, fontWeight: fontWeight.black, color: colors.brand.blue },
-  countdownSub: { fontSize: fontSize.lg, color: colors.text.muted, marginTop: spacing.xl },
 
-  // Active Run
-  activeContainer: { flex: 1, backgroundColor: colors.bg.primary, paddingTop: 50, paddingHorizontal: spacing.lg },
-  statusBar: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
-  statusDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text.muted, marginRight: spacing.sm },
-  statusDotActive: { backgroundColor: colors.accent.green },
-  statusText: { fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.text.muted, letterSpacing: 2, flex: 1 },
-  statusBadges: { flexDirection: 'row', gap: spacing.xs },
-  runTypeLabel: {
-    fontSize: fontSize.xs, color: colors.brand.blue, fontWeight: fontWeight.semibold,
-    backgroundColor: colors.brand.blueBg, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.full,
-  },
-  activityBadge: {
-    fontSize: fontSize.xs, color: colors.accent.green, fontWeight: fontWeight.semibold,
-    backgroundColor: colors.accent.greenBg, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.full,
-  },
-  primaryStats: { alignItems: 'center', marginBottom: spacing.xl },
-  bigTime: { fontSize: 56, fontWeight: fontWeight.black, color: colors.text.primary, letterSpacing: -2, marginBottom: spacing.md },
-  primaryRow: { flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'center' },
-  primaryStat: { alignItems: 'center', flex: 1 },
-  primaryDivider: { width: 1, height: 40, backgroundColor: colors.border.default, marginHorizontal: spacing.lg },
-  primaryValue: { fontSize: fontSize.xxl, fontWeight: fontWeight.bold, color: colors.text.primary },
-  primaryUnit: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
-  secondaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
-  activeStatBox: {
-    width: '48%', flexGrow: 1, backgroundColor: colors.bg.card, borderRadius: radius.md,
-    padding: spacing.md, borderWidth: 1, borderColor: colors.border.subtle,
-  },
-  activeStatLabel: { fontSize: 10, color: colors.text.muted, marginBottom: 2 },
-  activeStatValue: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.primary },
-  activeStatUnit: { fontSize: 10, color: colors.text.muted },
-  splitBanner: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.brand.blueBg, borderRadius: radius.sm,
-    padding: spacing.sm, paddingHorizontal: spacing.md, marginBottom: spacing.sm, gap: spacing.sm,
-  },
-  splitText: { fontSize: fontSize.sm, color: colors.brand.blue, fontWeight: fontWeight.medium },
-  autoPauseBar: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
-    paddingVertical: 4, paddingHorizontal: spacing.md, marginBottom: spacing.sm,
-  },
-  autoPauseBarActive: { backgroundColor: colors.status.warningBg, borderRadius: radius.sm },
-  autoPauseText: { fontSize: fontSize.xs, color: colors.text.muted },
-  miniMapWrap: {
-    backgroundColor: colors.bg.card, borderRadius: radius.md, padding: spacing.sm,
-    marginBottom: spacing.xl, borderWidth: 1, borderColor: colors.border.subtle,
-  },
-  controlRow: {
-    flexDirection: 'row', justifyContent: 'center', gap: spacing.xxl,
-    paddingBottom: spacing.xxl, paddingTop: spacing.md,
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: colors.bg.primary,
-  },
-  controlBtn: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
-  pauseBtn: { backgroundColor: colors.status.warning },
-  resumeBtn: { backgroundColor: colors.accent.green },
-  stopBtn: { backgroundColor: colors.status.error, width: 64, height: 64, borderRadius: 32 },
 
-  // Effort rating
-  effortLabel: { fontSize: fontSize.lg, color: colors.text.primary, fontWeight: fontWeight.semibold, marginBottom: spacing.md },
-  effortRow: { flexDirection: 'row', gap: 4 },
-  effortDot: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.bg.elevated,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  effortDotText: { fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: colors.text.muted },
-  effortBadgeLg: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.full, marginTop: spacing.sm, alignSelf: 'flex-start' },
-  effortBadgeLgText: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
 
-  // Stop confirm
-  confirmOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: spacing.xxl },
-  confirmBox: { backgroundColor: colors.bg.card, borderRadius: radius.xl, padding: spacing.xxl, width: '100%', alignItems: 'center' },
-  confirmTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary, marginBottom: spacing.sm },
-  confirmDesc: { fontSize: fontSize.md, color: colors.text.muted, marginBottom: spacing.xl },
-  confirmRow: { flexDirection: 'row', gap: spacing.md, width: '100%' },
-  confirmBtn: { flex: 1, paddingVertical: spacing.lg, borderRadius: radius.md, alignItems: 'center' },
-  confirmBtnCancel: { backgroundColor: colors.bg.elevated },
-  confirmBtnFinish: { backgroundColor: colors.accent.green },
-  confirmBtnCancelText: { color: colors.text.primary, fontWeight: fontWeight.semibold, fontSize: fontSize.md },
-  confirmBtnFinishText: { color: colors.text.inverse, fontWeight: fontWeight.semibold, fontSize: fontSize.md },
 
-  // Summary
-  summaryContent: { padding: spacing.lg, paddingTop: 60 },
-  summaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: spacing.xl },
-  summaryTitle: { fontSize: fontSize.xxl, fontWeight: fontWeight.bold, color: colors.text.primary },
-  summaryDate: { fontSize: fontSize.md, color: colors.text.muted, marginTop: 4 },
-  closeBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bg.card, alignItems: 'center', justifyContent: 'center' },
-  summaryMapCard: { marginBottom: spacing.xl, padding: spacing.sm },
-  keyStatsRow: {
-    flexDirection: 'row', backgroundColor: colors.bg.card, borderRadius: radius.lg,
-    padding: spacing.xl, marginBottom: spacing.lg,
-    borderWidth: 1, borderColor: colors.border.subtle,
-  },
-  keyStat: { flex: 1, alignItems: 'center' },
-  keyStatLabel: { fontSize: fontSize.xs, color: colors.text.muted, marginBottom: spacing.xs },
-  keyStatValue: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.primary },
-  keyStatValueBig: { fontSize: fontSize.xxl },
-  keyStatUnit: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: 2 },
-  detailCard: { marginBottom: spacing.lg },
-  detailTitle: { fontSize: fontSize.lg, fontWeight: fontWeight.semibold, color: colors.text.primary, marginBottom: spacing.md },
-  detailGrid: { gap: spacing.sm },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
-  detailLabel: { fontSize: fontSize.sm, color: colors.text.muted },
-  detailValue: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.primary },
-  elevStats: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xl, marginTop: spacing.sm },
-  elevStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  elevValue: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.primary },
-  splitsHeader: { flexDirection: 'row', paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border.default, marginBottom: spacing.sm },
-  splitColHead: { fontSize: fontSize.xs, color: colors.text.muted, fontWeight: fontWeight.bold },
-  splitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
-  splitCol: { fontSize: fontSize.sm, color: colors.text.primary, fontWeight: fontWeight.medium },
-  splitBar: { height: 3, backgroundColor: colors.bg.elevated, borderRadius: 2, marginTop: 4, overflow: 'hidden' },
-  splitBarFill: { height: '100%', borderRadius: 2 },
-  doneBtn: { marginTop: spacing.md },
-  doneBtnGrad: { borderRadius: radius.md, paddingVertical: spacing.lg, alignItems: 'center' },
-  doneBtnText: { color: '#fff', fontWeight: fontWeight.bold, fontSize: fontSize.lg },
 
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.bg.primary, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, maxHeight: '95%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
-  modalTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary },
 });

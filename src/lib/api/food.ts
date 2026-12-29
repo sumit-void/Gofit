@@ -3,12 +3,12 @@ import { FoodItem } from '../types';
 const USDA_API_KEY = 'DEMO_KEY';
 const USDA_BASE = 'https://api.nal.usda.gov/fdc/v1';
 
-export async function searchUSDA(query: string): Promise<FoodItem[]> {
+export async function searchUSDA(query: string): Promise<FoodItem[] | null> {
   try {
     const res = await fetch(
       `${USDA_BASE}/foods/search?query=${encodeURIComponent(query)}&pageSize=20&api_key=${USDA_API_KEY}`
     );
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = await res.json();
     return (data.foods || []).map((f: any) => {
       const nutrients = f.foodNutrients || [];
@@ -29,36 +29,40 @@ export async function searchUSDA(query: string): Promise<FoodItem[]> {
       };
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
 const OFF_BASE = 'https://world.openfoodfacts.org/api/v2';
 
-export async function lookupBarcode(barcode: string): Promise<FoodItem | null> {
+type BarcodeResult =
+  | { food: FoodItem; portion?: number; error?: undefined }
+  | { food?: undefined; error: 'missing' | 'offline' };
+
+export async function lookupBarcode(barcode: string): Promise<BarcodeResult> {
   try {
-    const res = await fetch(`${OFF_BASE}/product/${barcode}.json`);
-    if (!res.ok) return null;
+    const res = await fetch(`${OFF_BASE}/product/${encodeURIComponent(barcode)}.json`);
+    if (res.status === 404) return { error: 'missing' };
+    if (!res.ok) return { error: 'offline' };
     const data = await res.json();
-    if (data.status !== 1 || !data.product) return null;
     const p = data.product;
-    const n = p.nutriments || {};
+    const n = p?.nutriments ?? {};
+    const kcal = n['energy-kcal_100g'] ?? (n['energy_100g'] ? n['energy_100g'] / 4.184 : undefined);
+    if (data.status !== 1 || !p || kcal === undefined) return { error: 'missing' };
+    const round = (v?: number) => Math.round((Number(v) || 0) * 10) / 10;
     return {
-      id: `off_${barcode}`,
-      name: p.product_name || 'Unknown Product',
-      brand: p.brands || undefined,
-      barcode,
-      servingSize: p.serving_quantity || 100,
-      servingUnit: p.serving_quantity ? 'serving' : 'g',
-      calories: Math.round(n['energy-kcal_100g'] || n.energy_value || 0),
-      protein: Math.round((n.proteins_100g || 0) * 10) / 10,
-      carbs: Math.round((n.carbohydrates_100g || 0) * 10) / 10,
-      fat: Math.round((n.fat_100g || 0) * 10) / 10,
-      fiber: Math.round((n.fiber_100g || 0) * 10) / 10,
-      sugar: Math.round((n.sugars_100g || 0) * 10) / 10,
-      sodium: Math.round(n.sodium_100g || 0),
+      portion: Number(p.serving_quantity) || undefined,
+      food: {
+        id: `off_${barcode}`, barcode,
+        name: p.product_name || 'Unnamed product',
+        brand: p.brands || undefined,
+        servingSize: 100, servingUnit: 'g',
+        calories: Math.round(kcal),
+        protein: round(n.proteins_100g), carbs: round(n.carbohydrates_100g), fat: round(n.fat_100g),
+        fiber: round(n.fiber_100g), sugar: round(n.sugars_100g),
+      },
     };
   } catch {
-    return null;
+    return { error: 'offline' };
   }
 }

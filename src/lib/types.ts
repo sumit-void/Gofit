@@ -71,8 +71,8 @@ export interface RunSplit {
   km: number;
   pace: number;
   duration: number;
-  elevation?: number;
-  avgCadence?: number;
+  /** Set only on the unfinished last split. */
+  distance?: number;
 }
 
 export interface RoutePoint {
@@ -80,8 +80,11 @@ export interface RoutePoint {
   longitude: number;
   timestamp: number;
   altitude?: number;
-  speed?: number;
-  cadence?: number;
+  /** Cumulative km and active seconds at this point. */
+  d?: number;
+  t?: number;
+  /** First point after a pause: don't draw or measure a line to it. */
+  gap?: boolean;
 }
 
 // --- Shoe / Gear Tracking ---
@@ -176,11 +179,15 @@ export interface RunSession {
   currentPace: number;
   shoeId?: string;
   perceivedEffort?: number;
-  avgCadence?: number;
-  maxCadence?: number;
   notes?: string;
+  title?: string;
   isAutoPaused?: boolean;
-  effortScore?: number;
+  autoPausedAt?: number;
+  lastMovedAt?: number;
+  needsAnchor?: boolean;
+  altSmooth?: number;
+  altRef?: number;
+  bestEfforts?: Partial<Record<PRDistance, number>>;
   intervalWorkoutId?: string;
   currentIntervalStep?: number;
   intervalStepElapsed?: number;
@@ -191,14 +198,13 @@ export interface RunSettings {
   autoPause: boolean;
   autoPauseSpeed: number;
   audioCues: boolean;
-  audioCueInterval: 'km' | 'mile' | 'off';
-  hapticFeedback: boolean;
+  haptics: boolean;
+  mapTiles: boolean;
+  /** Shows every stat and option instead of the essentials. */
+  advanced: boolean;
   countdownSeconds: number;
   defaultActivityType: ActivityType;
   defaultRunType: RunType;
-  showCadence: boolean;
-  showElevation: boolean;
-  voiceCoach: boolean;
 }
 
 export interface FoodItem {

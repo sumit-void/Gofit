@@ -81,7 +81,11 @@ export function formatDuration(seconds: number): string {
 
 export function formatPace(paceMinPerKm: number): string {
   if (!paceMinPerKm || !isFinite(paceMinPerKm)) return '--:--';
-  const mins = Math.floor(paceMinPerKm);
-  const secs = Math.round((paceMinPerKm - mins) * 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
+  const total = Math.round(paceMinPerKm * 60);
+  return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
+}
+
+export function parseNum(text: string): number {
+  const n = parseFloat(text.replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }

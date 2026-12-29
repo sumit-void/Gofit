@@ -1,99 +1,22 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
-import Svg, { Polyline, Circle } from 'react-native-svg';
-import { colors } from '../../lib/theme';
+import { View } from 'react-native';
+import { fitCamera, MapCanvas, project } from './MapCanvas';
 import { RoutePoint } from '../../lib/types';
 
-interface RouteMapProps {
-  route: RoutePoint[];
-  width: number;
-  height: number;
-  strokeColor?: string;
-  strokeWidth?: number;
-  showDots?: boolean;
-  padding?: number;
-}
-
-export function RouteMap({
-  route, width, height,
-  strokeColor = colors.accent.green,
-  strokeWidth = 3,
-  showDots = false,
-  padding = 20,
-}: RouteMapProps) {
-  const { points, startPoint, endPoint } = useMemo(() => {
-    if (route.length < 2) return { points: '', startPoint: null, endPoint: null };
-
-    const lats = route.map((p) => p.latitude);
-    const lngs = route.map((p) => p.longitude);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-
-    const latRange = maxLat - minLat || 0.001;
-    const lngRange = maxLng - minLng || 0.001;
-
-    const drawW = width - padding * 2;
-    const drawH = height - padding * 2;
-    const scale = Math.min(drawW / lngRange, drawH / latRange);
-
-    const offsetX = (drawW - lngRange * scale) / 2 + padding;
-    const offsetY = (drawH - latRange * scale) / 2 + padding;
-
-    const mapped = route.map((p) => ({
-      x: (p.longitude - minLng) * scale + offsetX,
-      y: height - ((p.latitude - minLat) * scale + offsetY),
-    }));
-
-    const pointsStr = mapped.map((p) => `${p.x},${p.y}`).join(' ');
-
-    return {
-      points: pointsStr,
-      startPoint: mapped[0],
-      endPoint: mapped[mapped.length - 1],
-    };
-  }, [route, width, height, padding]);
-
-  if (route.length < 2) {
-    return (
-      <View style={[styles.container, { width, height }]}>
-        <View style={styles.empty} />
-      </View>
-    );
-  }
-
+export function RouteMap({ route, width, height, strokeWidth, padding = 24, follow = false, rounded = 12 }: {
+  route: RoutePoint[]; width: number; height: number; strokeWidth?: number; padding?: number; rounded?: number;
+  /** Keep the latest point centred instead of fitting the whole route. */
+  follow?: boolean;
+}) {
+  const camera = useMemo(() => {
+    if (!route.length || width <= 0 || height <= 0) return null;
+    const last = route[route.length - 1];
+    return follow ? { ...project(last.latitude, last.longitude), zoom: 16.2 } : fitCamera(route, width, height, padding);
+  }, [route, width, height, padding, follow]);
+  if (!camera) return null;
   return (
-    <View style={[styles.container, { width, height }]}>
-      <Svg width={width} height={height}>
-        <Polyline
-          points={points}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity={0.9}
-        />
-        {showDots && startPoint && (
-          <Circle cx={startPoint.x} cy={startPoint.y} r={6} fill={colors.accent.green} />
-        )}
-        {showDots && endPoint && (
-          <Circle cx={endPoint.x} cy={endPoint.y} r={6} fill={colors.status.error} />
-        )}
-      </Svg>
+    <View style={{ borderRadius: rounded, overflow: 'hidden' }}>
+      <MapCanvas route={route} camera={camera} width={width} height={height} strokeWidth={strokeWidth} live={follow} />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    overflow: 'hidden',
-    borderRadius: 12,
-  },
-  empty: {
-    flex: 1,
-    backgroundColor: colors.bg.elevated,
-    borderRadius: 12,
-  },
-});

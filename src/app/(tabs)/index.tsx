@@ -1,31 +1,26 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Dimensions, Modal, TextInput } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { TodayCard } from '../../components/home/TodayCard';
+import { GettingStarted } from '../../components/home/GettingStarted';
 import { useStore } from '../../lib/store';
-import { Card, ProgressRing, StatCard, RouteMap } from '../../components/ui';
+import { Appear, Bar, Card, ModeSwitch, Pressable, RouteMap, Sheet, StatCard } from '../../components/ui';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
 import { formatDuration, formatPace } from '../../lib/calculators';
-import { format, subDays, startOfWeek, endOfWeek, eachDayOfInterval } from 'date-fns';
-import { RunSession, ActivityType, Challenge } from '../../lib/types';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
-const PR_LABELS: Record<string, string> = {
-  '1km': '1K', '5km': '5K', '10km': '10K',
-  'half': 'Half', 'marathon': 'Marathon', 'longest': 'Longest',
-};
-
-const ACTIVITY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  run: 'footsteps', walk: 'walk', hike: 'trail-sign', bike: 'bicycle',
-};
+import { format } from 'date-fns';
+import { activityIcon, activityNoun, activityTitle, effortColor, PR_LABELS } from '../../lib/activities';
+import { relativeDay, shiftDay, useToday, weekEndKey, weekStartKey } from '../../lib/dates';
+import { toast } from '../../lib/feedback';
+import { haptics } from '../../lib/haptics';
+import { Challenge, RunSession } from '../../lib/types';
 
 const DEFAULT_CHALLENGES: Omit<Challenge, 'id'>[] = [
   { title: '10K Week', description: 'Run 10km this week', icon: 'footsteps', type: 'distance', target: 10, progress: 0, unit: 'km', startDate: '', endDate: '', completed: false, color: colors.brand.blue },
   { title: 'Workout Warrior', description: 'Complete 5 workouts this week', icon: 'barbell', type: 'workouts', target: 5, progress: 0, unit: 'sessions', startDate: '', endDate: '', completed: false, color: colors.accent.green },
   { title: 'Hydration Hero', description: 'Drink 21L of water this week', icon: 'water', type: 'water', target: 21000, progress: 0, unit: 'ml', startDate: '', endDate: '', completed: false, color: '#06B6D4' },
-  { title: '7-Day Streak', description: 'Stay active for 7 consecutive days', icon: 'flame', type: 'streak', target: 7, progress: 0, unit: 'days', startDate: '', endDate: '', completed: false, color: colors.status.warning },
+  { title: 'Full Week', description: 'Be active on all 7 days this week', icon: 'flame', type: 'streak', target: 7, progress: 0, unit: 'days', startDate: '', endDate: '', completed: false, color: colors.status.warning },
 ];
 
 export default function Dashboard() {
@@ -45,30 +40,18 @@ export default function Dashboard() {
   const updateChallengeProgress = useStore((s) => s.updateChallengeProgress);
   const measurements = useStore((s) => s.measurements);
 
+  const advanced = useStore((s) => s.runSettings.advanced);
   const [showReport, setShowReport] = useState(false);
 
-  useEffect(() => {
-    if (challenges.length > 0) updateChallengeProgress();
-  }, [runs.length, workouts.length, waterLog, meals, streak.currentStreak]);
-
-  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const todayStr = useToday();
   const todayMeals = meals[todayStr] || [];
   const todayWater = waterLog[todayStr] || 0;
 
   const totalCals = todayMeals.reduce((sum, m) => sum + m.foodItem.calories * m.servings, 0);
-  const totalProtein = todayMeals.reduce((sum, m) => sum + m.foodItem.protein * m.servings, 0);
-  const totalCarbs = todayMeals.reduce((sum, m) => sum + m.foodItem.carbs * m.servings, 0);
-  const totalFat = todayMeals.reduce((sum, m) => sum + m.foodItem.fat * m.servings, 0);
 
-  const thisWeekWorkouts = workouts.filter((w) => {
-    const d = new Date(w.date);
-    return d >= new Date(Date.now() - 7 * 86400000);
-  }).length;
-
-  const thisWeekRunsList = runs.filter((r) => {
-    const d = new Date(r.date);
-    return d >= new Date(Date.now() - 7 * 86400000);
-  });
+  const monday = weekStartKey(todayStr);
+  const thisWeekWorkouts = workouts.filter((w) => w.date >= monday).length;
+  const thisWeekRunsList = runs.filter((r) => r.date >= monday);
   const thisWeekRuns = thisWeekRunsList.length;
   const totalRunDistance = thisWeekRunsList.reduce((sum, r) => sum + r.distance, 0);
   const totalRunTime = thisWeekRunsList.reduce((sum, r) => sum + (r.activeDuration || r.duration), 0);
@@ -89,13 +72,9 @@ export default function Dashboard() {
 
   // Weekly report data
   const weekReport = useMemo(() => {
-    const now = new Date();
-    const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-    const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
-    const ws = format(weekStart, 'yyyy-MM-dd');
-    const we = format(weekEnd, 'yyyy-MM-dd');
-    const days = eachDayOfInterval({ start: weekStart, end: now });
-    const dayStrs = days.map((d) => format(d, 'yyyy-MM-dd'));
+    const ws = monday;
+    const we = weekEndKey(todayStr);
+    const dayStrs = Array.from({ length: 7 }, (_, i) => shiftDay(monday, i)).filter((d) => d <= todayStr);
 
     const weekRuns = runs.filter((r) => r.date >= ws && r.date <= we);
     const weekWorkouts = workouts.filter((w) => w.date >= ws && w.date <= we);
@@ -117,20 +96,29 @@ export default function Dashboard() {
       totalRunDistance: weekRuns.reduce((s, r) => s + r.distance, 0),
       totalRunTime: weekRuns.reduce((s, r) => s + (r.activeDuration || r.duration), 0),
       totalCaloriesBurned: weekRuns.reduce((s, r) => s + r.calories, 0),
-      totalCaloriesConsumed: totalConsumed,
+      totalCaloriesConsumed: Math.round(totalConsumed),
       avgProtein: Math.round(totalProtein / dc),
       avgCarbs: Math.round(totalCarbs / dc),
       avgFat: Math.round(totalFat / dc),
-      avgWater: Math.round(weekWater / dc),
+      avgWater: Math.round(weekWater / Math.max(1, dayStrs.filter((d) => waterLog[d]).length)),
       streakDays: streak.currentStreak,
       weightChange,
     };
-  }, [runs, workouts, meals, waterLog, streak, measurements]);
+  }, [runs, workouts, meals, waterLog, streak, measurements, monday, todayStr]);
 
   // Active challenges
-  const activeChallenges = challenges.filter((c) => !c.completed && c.endDate >= todayStr);
+  const activeChallenges = challenges.filter((c) => c.endDate >= todayStr);
+  const openChallenges = DEFAULT_CHALLENGES.filter((d) => !activeChallenges.some((c) => c.title === d.title));
 
-  const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const drink = (ml: number) => {
+    addWater(ml);
+    if (todayWater < profile.waterTarget && todayWater + ml >= profile.waterTarget) {
+      haptics.celebrate();
+      toast('Water goal reached for today');
+    }
+  };
+
+  const dayNames = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const latestRun = runs.length > 0 ? runs[0] : null;
 
   return (
@@ -144,15 +132,48 @@ export default function Dashboard() {
           </Text>
           <Text style={styles.date}>{format(new Date(), 'EEEE, MMM d')}</Text>
         </View>
+        {streak.currentStreak > 0 && (
         <LinearGradient
           colors={[colors.accent.green, colors.accent.greenDark]}
           style={styles.streakBadge}
         >
           <Ionicons name="flame" size={16} color="#fff" />
-          <Text style={styles.streakText}>{streak.currentStreak}</Text>
+          <Text style={styles.streakText}>{streak.currentStreak} day{streak.currentStreak > 1 ? 's' : ''}</Text>
         </LinearGradient>
+        )}
       </View>
 
+      <Appear index={0}><TodayCard today={todayStr} kcal={totalCals} water={todayWater} /></Appear>
+      <Appear index={1}><GettingStarted /></Appear>
+      <Appear index={2}>
+      {/* Water Tracker */}
+      <Card style={styles.waterCard}>
+        <View style={styles.waterHeader}>
+          <View style={styles.row}>
+            <Ionicons name="water" size={20} color={colors.brand.blue} />
+            <Text style={styles.waterTitle}>Water</Text>
+          </View>
+          <Text style={styles.waterValue}>
+            {(todayWater / 1000).toFixed(1)}L
+            <Text style={styles.waterTarget}> / {(profile.waterTarget / 1000).toFixed(1)}L</Text>
+          </Text>
+        </View>
+        <View style={{ marginBottom: spacing.md }}><Bar progress={todayWater / Math.max(1, profile.waterTarget)} color={colors.brand.blue} /></View>
+        <View style={styles.waterButtons}>
+          {[150, 250, 500].map((ml) => (
+            <Pressable
+              key={ml}
+              haptic="medium" onPress={() => drink(ml)}
+              style={({ pressed }) => [styles.waterBtn, pressed && styles.waterBtnPressed]}
+            >
+              <Text style={styles.waterBtnText}>+{ml}ml</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+
+      </Appear>
+      <Appear index={3}>
       {/* Weekly Activity Dots */}
       <Card style={styles.weekCard}>
         <Text style={styles.sectionTitle}>This Week</Text>
@@ -172,6 +193,8 @@ export default function Dashboard() {
           ))}
         </View>
       </Card>
+
+      </Appear>
 
       {/* Latest Run Card (Strava-style) */}
       {latestRun && (
@@ -211,59 +234,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      {/* Calorie Ring + Macros */}
-      <Card style={styles.nutritionCard}>
-        <View style={styles.nutritionRow}>
-          <ProgressRing
-            progress={profile.calorieTarget > 0 ? totalCals / profile.calorieTarget : 0}
-            size={120}
-            strokeWidth={10}
-            color={colors.accent.green}
-            value={`${Math.round(totalCals)}`}
-            label="kcal"
-            sublabel={`of ${profile.calorieTarget}`}
-          />
-          <View style={styles.macroColumn}>
-            <MacroMini label="Protein" current={totalProtein} target={profile.proteinTarget} color={colors.macro.protein} />
-            <MacroMini label="Carbs" current={totalCarbs} target={profile.carbTarget} color={colors.macro.carbs} />
-            <MacroMini label="Fat" current={totalFat} target={profile.fatTarget} color={colors.macro.fat} />
-          </View>
-        </View>
-      </Card>
-
-      {/* Water Tracker */}
-      <Card style={styles.waterCard}>
-        <View style={styles.waterHeader}>
-          <View style={styles.row}>
-            <Ionicons name="water" size={20} color={colors.brand.blue} />
-            <Text style={styles.waterTitle}>Water</Text>
-          </View>
-          <Text style={styles.waterValue}>
-            {(todayWater / 1000).toFixed(1)}L
-            <Text style={styles.waterTarget}> / {(profile.waterTarget / 1000).toFixed(1)}L</Text>
-          </Text>
-        </View>
-        <View style={styles.waterTrack}>
-          <View
-            style={[
-              styles.waterFill,
-              { width: `${Math.min((todayWater / profile.waterTarget) * 100, 100)}%` },
-            ]}
-          />
-        </View>
-        <View style={styles.waterButtons}>
-          {[150, 250, 500].map((ml) => (
-            <Pressable
-              key={ml}
-              onPress={() => addWater(ml)}
-              style={({ pressed }) => [styles.waterBtn, pressed && styles.waterBtnPressed]}
-            >
-              <Text style={styles.waterBtnText}>+{ml}ml</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Card>
-
+      {advanced && (<>
       {/* Stats Grid */}
       <View style={styles.statsGrid}>
         <StatCard
@@ -288,7 +259,7 @@ export default function Dashboard() {
       {/* Weekly Report Button */}
       <Pressable onPress={() => setShowReport(true)} style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
         <LinearGradient
-          colors={['#8B5CF6', '#6D28D9']}
+          colors={['#1F2937', '#18181B']}
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           style={styles.reportBtn}
         >
@@ -303,13 +274,14 @@ export default function Dashboard() {
         </LinearGradient>
       </Pressable>
 
+      </>)}
+
       {/* Challenges */}
       <View style={styles.sectionHeader}>
         <Ionicons name="trophy" size={18} color="#8B5CF6" />
         <Text style={styles.sectionTitle}>Weekly Challenges</Text>
       </View>
-      {activeChallenges.length > 0 ? (
-        activeChallenges.map((c) => {
+      {activeChallenges.map((c) => {
           const pct = Math.min(1, c.progress / c.target);
           return (
             <Card key={c.id} style={styles.challengeCard}>
@@ -320,7 +292,7 @@ export default function Dashboard() {
                 <View style={styles.challengeInfo}>
                   <View style={styles.challengeTop}>
                     <Text style={styles.challengeName}>{c.title}</Text>
-                    <Text style={[styles.challengePct, { color: c.color }]}>{Math.round(pct * 100)}%</Text>
+                    <Text style={[styles.challengePct, { color: c.color }]}>{c.completed ? 'Done' : `${Math.round(pct * 100)}%`}</Text>
                   </View>
                   <Text style={styles.challengeDesc}>{c.description}</Text>
                   <View style={styles.challengeTrack}>
@@ -339,19 +311,18 @@ export default function Dashboard() {
               </View>
             </Card>
           );
-        })
-      ) : (
+        })}
+      {openChallenges.length > 0 && (
         <Card style={styles.joinCard}>
           <Text style={styles.joinTitle}>Join a Challenge</Text>
           <Text style={styles.joinSub}>Push yourself with weekly fitness challenges</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.md }}>
-            {DEFAULT_CHALLENGES.map((c, i) => {
-              const ws = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-              const we = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+            {openChallenges.map((c, i) => {
               return (
                 <Pressable
                   key={i}
-                  onPress={() => { joinChallenge({ ...c, startDate: ws, endDate: we }); updateChallengeProgress(); }}
+                  onPress={() => { joinChallenge({ ...c, startDate: monday, endDate: weekEndKey(todayStr) }); updateChallengeProgress(); toast(`Joined ${c.title}`); }}
+                  haptic="success"
                   style={({ pressed }) => [styles.joinChip, pressed && { opacity: 0.8 }]}
                 >
                   <Ionicons name={c.icon as keyof typeof Ionicons.glyphMap} size={16} color={c.color} />
@@ -363,6 +334,7 @@ export default function Dashboard() {
         </Card>
       )}
 
+      {advanced && (<>
       {/* Running PRs */}
       {runningPRs.length > 0 && (
         <>
@@ -418,7 +390,7 @@ export default function Dashboard() {
           {/* Near achievements */}
           {nearAchievements.length > 0 && (
             <Card style={styles.nearCard}>
-              <Text style={styles.nearTitle}>Almost There</Text>
+              <Text style={styles.nearTitle}>Next badges</Text>
               {nearAchievements.map((a) => {
                 const pct = Math.min(1, a.progress / a.target);
                 return (
@@ -443,35 +415,6 @@ export default function Dashboard() {
         </>
       )}
 
-      {/* Quick Actions */}
-      <Text style={styles.sectionTitle}>Quick Start</Text>
-      <View style={styles.quickActions}>
-        <QuickAction
-          icon="barbell"
-          label="Workout"
-          color={colors.accent.green}
-          onPress={() => router.push('/(tabs)/gym')}
-        />
-        <QuickAction
-          icon="footsteps"
-          label="Run"
-          color={colors.brand.blue}
-          onPress={() => router.push('/(tabs)/run')}
-        />
-        <QuickAction
-          icon="restaurant"
-          label="Log Meal"
-          color={colors.status.warning}
-          onPress={() => router.push('/(tabs)/nutrition')}
-        />
-        <QuickAction
-          icon="barcode"
-          label="Scan"
-          color={colors.status.info}
-          onPress={() => router.push('/food/barcode')}
-        />
-      </View>
-
       {/* Personal Records (Gym) */}
       {personalRecords.length > 0 && (
         <>
@@ -484,7 +427,7 @@ export default function Dashboard() {
               <View style={styles.prRow}>
                 <View>
                   <Text style={styles.prName}>{pr.exerciseName}</Text>
-                  <Text style={styles.prDate}>{pr.date}</Text>
+                  <Text style={styles.prDate}>{relativeDay(pr.date)}</Text>
                 </View>
                 <View style={styles.prValues}>
                   <Text style={styles.prWeight}>{pr.weight}kg x {pr.reps}</Text>
@@ -509,7 +452,7 @@ export default function Dashboard() {
                 <View style={styles.recentInfo}>
                   <Text style={styles.recentName}>{w.name}</Text>
                   <Text style={styles.recentMeta}>
-                    {w.exercises.length} exercises &middot; {w.date}
+                    {w.exercises.length} exercises &middot; {relativeDay(w.date)}
                   </Text>
                 </View>
                 {w.rating && (
@@ -533,20 +476,20 @@ export default function Dashboard() {
               <Card style={styles.recentCard}>
                 <View style={styles.recentRow}>
                   <View style={[styles.recentIcon, { backgroundColor: colors.brand.blueBg }]}>
-                    <Ionicons name={ACTIVITY_ICONS[r.activityType || 'run'] || 'footsteps'} size={18} color={colors.brand.blue} />
+                    <Ionicons name={activityIcon(r.activityType)} size={18} color={colors.brand.blue} />
                   </View>
                   <View style={styles.recentInfo}>
                     <Text style={styles.recentName}>
-                      {r.distance.toFixed(2)} km {getActivityLabel(r.activityType)}
+                      {r.distance.toFixed(2)} km {activityNoun(r.activityType)}
                     </Text>
                     <Text style={styles.recentMeta}>
-                      {formatDuration(r.activeDuration || r.duration)} &middot; {formatPace(r.avgPace)}/km &middot; {formatRunDate(r.date)}
+                      {formatDuration(r.activeDuration || r.duration)} &middot; {formatPace(r.avgPace)}/km &middot; {relativeDay(r.date)}
                     </Text>
                   </View>
                   {r.perceivedEffort && (
-                    <View style={[styles.ratingBadge, { backgroundColor: getEffortColor(r.perceivedEffort) + '20' }]}>
-                      <Ionicons name="heart" size={12} color={getEffortColor(r.perceivedEffort)} />
-                      <Text style={[styles.ratingText, { color: getEffortColor(r.perceivedEffort) }]}>{r.perceivedEffort}</Text>
+                    <View style={[styles.ratingBadge, { backgroundColor: effortColor(r.perceivedEffort) + '20' }]}>
+                      <Ionicons name="heart" size={12} color={effortColor(r.perceivedEffort)} />
+                      <Text style={[styles.ratingText, { color: effortColor(r.perceivedEffort) }]}>{r.perceivedEffort}</Text>
                     </View>
                   )}
                 </View>
@@ -556,21 +499,12 @@ export default function Dashboard() {
         </>
       )}
 
-      <View style={{ height: 40 }} />
+      </>)}
+      <ModeSwitch more="Show records, badges and weekly report" less="Show less" />
+      <View style={{ height: 70 }} />
 
-      {/* Weekly Report Modal - moved outside ScrollView below */}
     </ScrollView>
-    <Modal visible={showReport} animationType="slide" transparent>
-      <Pressable style={styles.modalOverlay} onPress={() => setShowReport(false)}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Weekly Report</Text>
-            <Pressable onPress={() => setShowReport(false)}>
-              <Ionicons name="close" size={24} color={colors.text.muted} />
-            </Pressable>
-          </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
+    <Sheet visible={showReport} onClose={() => setShowReport(false)} title="Your week so far">
               <View style={styles.reportGrid}>
                 <View style={styles.reportItem}>
                   <Ionicons name="barbell" size={20} color={colors.brand.blue} />
@@ -633,33 +567,30 @@ export default function Dashboard() {
                   </View>
                 )}
               </View>
-              <View style={{ height: 20 }} />
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+    </Sheet>
     </>
   );
 }
 
 // ===== LATEST RUN CARD (STRAVA STYLE) =====
 function LatestRunCard({ run }: { run: RunSession }) {
+  const { width } = useWindowDimensions();
   return (
     <Card style={styles.latestRunCard}>
       <View style={styles.latestRunHeader}>
         <View style={styles.latestRunLeft}>
           <View style={styles.latestRunIconWrap}>
-            <Ionicons name={ACTIVITY_ICONS[run.activityType || 'run'] || 'footsteps'} size={20} color={colors.brand.blue} />
+            <Ionicons name={activityIcon(run.activityType)} size={20} color={colors.brand.blue} />
           </View>
           <View>
-            <Text style={styles.latestRunTitle}>Latest {getActivityLabel(run.activityType)}</Text>
-            <Text style={styles.latestRunDate}>{formatRunDate(run.date)}</Text>
+            <Text style={styles.latestRunTitle}>{activityTitle(run)}</Text>
+            <Text style={styles.latestRunDate}>{relativeDay(run.date)}</Text>
           </View>
         </View>
         {run.perceivedEffort && (
-          <View style={[styles.effortBadge, { backgroundColor: getEffortColor(run.perceivedEffort) + '20' }]}>
-            <Ionicons name="heart" size={12} color={getEffortColor(run.perceivedEffort)} />
-            <Text style={[styles.effortBadgeText, { color: getEffortColor(run.perceivedEffort) }]}>{run.perceivedEffort}/10</Text>
+          <View style={[styles.effortBadge, { backgroundColor: effortColor(run.perceivedEffort) + '20' }]}>
+            <Ionicons name="heart" size={12} color={effortColor(run.perceivedEffort)} />
+            <Text style={[styles.effortBadgeText, { color: effortColor(run.perceivedEffort) }]}>{run.perceivedEffort}/10</Text>
           </View>
         )}
       </View>
@@ -703,14 +634,7 @@ function LatestRunCard({ run }: { run: RunSession }) {
       {/* Mini Route Map */}
       {run.route.length > 2 && (
         <View style={styles.latestMapWrap}>
-          <RouteMap
-            route={run.route}
-            width={SCREEN_WIDTH - spacing.lg * 4}
-            height={80}
-            strokeColor={colors.brand.blue}
-            strokeWidth={2}
-            showDots padding={8}
-          />
+          <RouteMap route={run.route} width={width - spacing.lg * 4} height={150} strokeWidth={3} />
         </View>
       )}
 
@@ -743,39 +667,6 @@ function LatestRunCard({ run }: { run: RunSession }) {
   );
 }
 
-// ===== HELPER COMPONENTS =====
-function MacroMini({ label, current, target, color }: { label: string; current: number; target: number; color: string }) {
-  const pct = target > 0 ? Math.min(current / target, 1) : 0;
-  return (
-    <View style={miniStyles.container}>
-      <View style={miniStyles.header}>
-        <View style={[miniStyles.dot, { backgroundColor: color }]} />
-        <Text style={miniStyles.label}>{label}</Text>
-        <Text style={miniStyles.value}>{Math.round(current)}g</Text>
-      </View>
-      <View style={miniStyles.track}>
-        <View style={[miniStyles.fill, { width: `${pct * 100}%`, backgroundColor: color }]} />
-      </View>
-    </View>
-  );
-}
-
-function QuickAction({ icon, label, color, onPress }: {
-  icon: keyof typeof Ionicons.glyphMap; label: string; color: string; onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.8, transform: [{ scale: 0.95 }] }]}
-    >
-      <View style={[styles.quickIcon, { backgroundColor: color + '20' }]}>
-        <Ionicons name={icon} size={22} color={color} />
-      </View>
-      <Text style={styles.quickLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function getGreeting() {
   const h = new Date().getHours();
   if (h < 12) return 'Good morning';
@@ -783,42 +674,7 @@ function getGreeting() {
   return 'Good evening';
 }
 
-function getActivityLabel(type?: ActivityType): string {
-  if (type === 'walk') return 'Walk';
-  if (type === 'hike') return 'Hike';
-  if (type === 'bike') return 'Ride';
-  return 'Run';
-}
-
-function getEffortColor(effort: number): string {
-  if (effort <= 3) return colors.accent.green;
-  if (effort <= 5) return colors.brand.blue;
-  if (effort <= 7) return colors.status.warning;
-  return colors.status.error;
-}
-
-function formatRunDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
 // ===== STYLES =====
-const miniStyles = StyleSheet.create({
-  container: { marginBottom: spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
-  label: { flex: 1, fontSize: fontSize.sm, color: colors.text.muted },
-  value: { fontSize: fontSize.sm, color: colors.text.primary, fontWeight: fontWeight.medium },
-  track: { height: 4, backgroundColor: colors.bg.elevated, borderRadius: 2, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 2 },
-});
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg.primary },
   content: { padding: spacing.lg, paddingTop: 60 },
@@ -840,7 +696,7 @@ const styles = StyleSheet.create({
     color: colors.text.primary, marginBottom: spacing.md,
   },
   sectionHeader: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm,
     marginBottom: spacing.md,
   },
   seeAllBtn: { flexDirection: 'row', alignItems: 'center', marginLeft: 'auto', gap: 2 },
@@ -942,9 +798,6 @@ const styles = StyleSheet.create({
   nearTrack: { height: 3, backgroundColor: colors.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   nearFill: { height: '100%', backgroundColor: colors.brand.blue, borderRadius: 2 },
 
-  nutritionCard: { marginBottom: spacing.lg },
-  nutritionRow: { flexDirection: 'row', alignItems: 'center' },
-  macroColumn: { flex: 1, marginLeft: spacing.xl },
   waterCard: { marginBottom: spacing.lg },
   waterHeader: {
     flexDirection: 'row', justifyContent: 'space-between',
@@ -954,11 +807,6 @@ const styles = StyleSheet.create({
   waterTitle: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
   waterValue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: colors.brand.blue },
   waterTarget: { color: colors.text.muted, fontWeight: fontWeight.normal },
-  waterTrack: {
-    height: 8, backgroundColor: colors.bg.elevated,
-    borderRadius: radius.full, overflow: 'hidden', marginBottom: spacing.md,
-  },
-  waterFill: { height: '100%', backgroundColor: colors.brand.blue, borderRadius: radius.full },
   waterButtons: { flexDirection: 'row', gap: spacing.sm },
   waterBtn: {
     flex: 1, paddingVertical: spacing.sm,
@@ -967,13 +815,6 @@ const styles = StyleSheet.create({
   waterBtnPressed: { opacity: 0.7 },
   waterBtnText: { color: colors.brand.blue, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   statsGrid: { flexDirection: 'row', marginBottom: spacing.xxl },
-  quickActions: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.xxl },
-  quickAction: { alignItems: 'center', flex: 1 },
-  quickIcon: {
-    width: 56, height: 56, borderRadius: radius.lg,
-    alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm,
-  },
-  quickLabel: { fontSize: fontSize.xs, color: colors.text.muted },
   prCard: { marginBottom: spacing.sm },
   prRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   prName: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
@@ -1039,20 +880,6 @@ const styles = StyleSheet.create({
   joinChipText: { fontSize: fontSize.sm, color: colors.text.primary, fontWeight: fontWeight.medium },
 
   // Report modal
-  modalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.bg.card,
-    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-    padding: spacing.xl, maxHeight: '80%',
-  },
-  modalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  modalTitle: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.text.primary },
   reportGrid: {
     flexDirection: 'row', flexWrap: 'wrap',
     marginBottom: spacing.lg,

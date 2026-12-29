@@ -1,6 +1,7 @@
 import React from 'react';
 import Svg, { Rect, Text as SvgText, Line } from 'react-native-svg';
 import { RunSplit } from '../../lib/types';
+import { formatPace } from '../../lib/calculators';
 import { colors } from '../../lib/theme';
 
 interface Props {
@@ -27,12 +28,6 @@ export function PaceChart({ splits, width, height }: Props) {
   const barWidth = Math.max(8, Math.min(40, (chartW - splits.length * 2) / splits.length));
   const gap = 2;
 
-  const formatPaceLabel = (pace: number) => {
-    const mins = Math.floor(pace);
-    const secs = Math.round((pace - mins) * 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
   return (
     <Svg width={width} height={height}>
       {/* Grid lines */}
@@ -50,7 +45,7 @@ export function PaceChart({ splits, width, height }: Props) {
               x={padding.left - 4} y={y + 3}
               fontSize={8} fill={colors.text.muted} textAnchor="end"
             >
-              {formatPaceLabel(paceVal)}
+              {formatPace(paceVal)}
             </SvgText>
           </React.Fragment>
         );
