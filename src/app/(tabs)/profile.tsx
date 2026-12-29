@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { Button, Card, Pressable, ProgressRing, Sheet } from '../../components/ui';
 import { calcBMI, getBMICategory, calcBMR, calcTDEE, calc1RM, parseNum } from '../../lib/calculators';
+import { exportBackup, pickBackup } from '../../lib/backup';
 import { dayKey, relativeDay } from '../../lib/dates';
 import { confirm, toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
@@ -57,6 +58,20 @@ export default function ProfileScreen() {
     ? calcBMR(profile.currentWeight, profile.height, profile.age, profile.gender)
     : null;
   const tdee = bmr && profile.activityLevel ? calcTDEE(bmr, profile.activityLevel) : null;
+
+  const restore = async () => {
+    try {
+      const backup = await pickBackup();
+      if (!backup) return;
+      const { runs: r, workouts: w } = backup.data;
+      confirm('Restore this backup?', `It has ${r.length} runs and ${w.length} workouts, and replaces everything in the app now.`, 'Restore', () => {
+        useStore.getState().restoreBackup(backup).then(() => { haptics.success(); toast('Backup restored'); });
+      });
+    } catch {
+      haptics.error();
+      toast('That file isn\'t a GoFit backup');
+    }
+  };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -235,6 +250,15 @@ export default function ProfileScreen() {
           onValueChange={(v) => { haptics.select(); updateSettings({ advanced: v }); }}
           trackColor={{ false: colors.bg.elevated, true: colors.accent.green }} thumbColor="#fff"
         />
+      </Card>
+
+      <Text style={[styles.sectionTitle, { marginTop: spacing.xxl }]}>Your data</Text>
+      <Card>
+        <Text style={styles.appDesc}>Everything is stored on this phone. Save a backup before you change phones or uninstall.</Text>
+        <View style={styles.backupRow}>
+          <Button title="Back up" variant="secondary" style={{ flex: 1 }} onPress={() => exportBackup().catch(() => toast('Couldn\'t create the backup'))} />
+          <Button title="Restore" variant="secondary" style={{ flex: 1 }} onPress={restore} />
+        </View>
       </Card>
 
       {/* Logout */}
@@ -666,6 +690,7 @@ const styles = StyleSheet.create({
   weightRow: { flexDirection: 'row', justifyContent: 'space-between' },
   weightDate: { fontSize: fontSize.sm, color: colors.text.muted },
   weightValue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: colors.text.primary },
+  backupRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   weightRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   appCard: { flexDirection: 'row', alignItems: 'center' },
   appLabel: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
