@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Workout, WorkoutTemplate, RunSession, MealEntry, FoodItem,
   BodyMeasurement, UserProfile, PersonalRecord, Achievement, DayStreak,
-  WorkoutExercise, WorkoutSet, RunType,
+  WorkoutExercise, WorkoutSet, RoutePoint, RunType,
   ActivityType, Shoe, RunningPR, RunGoal, RunSettings,
   IntervalWorkout, RunAchievement, Challenge, WaterEntry,
 } from './types';
@@ -171,6 +171,8 @@ interface AppState {
   loadData: () => Promise<void>;
   saveData: () => void;
   flush: () => Promise<void>;
+  toBackup: () => Backup;
+  restoreBackup: (backup: Backup) => Promise<void>;
 }
 
 const defaultProfile: UserProfile = {
@@ -796,39 +798,21 @@ export const useStore = create<AppState>((set, get) => ({
     saveTimer = setTimeout(() => get().flush(), 200);
   },
 
+  toBackup: () => ({ app: 'gofit', version: 1, data: { ...snapshot(get()), activeWorkout: null, runs: get().runs } }),
+
+  restoreBackup: async (backup) => {
+    await AsyncStorage.setItem(DATA_KEY, JSON.stringify({ ...backup.data, isLoggedIn: true }));
+    await get().loadData();
+    await get().flush();
+  },
+
   flush: async () => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     if (!storageReadable) return;
     try {
       const s = get();
-      await AsyncStorage.setItem(DATA_KEY, JSON.stringify({
-        isLoggedIn: s.isLoggedIn,
-        authMode: s.authMode,
-        profile: s.profile,
-        workouts: s.workouts,
-        templates: s.templates,
-        // Routes live under their own keys: Android can't read back a single value over ~2 MB.
-        runs: s.runs.map((r) => ({ ...r, route: [] })),
-        activeWorkout: s.activeWorkout,
-        meals: s.meals,
-        waterLog: s.waterLog,
-        customFoods: s.customFoods,
-        measurements: s.measurements,
-        personalRecords: s.personalRecords,
-        achievements: s.achievements,
-        streak: s.streak,
-        favoriteFoods: s.favoriteFoods,
-        restTimerSeconds: s.restTimerSeconds,
-        shoes: s.shoes,
-        runningPRs: s.runningPRs,
-        runGoals: s.runGoals,
-        runSettings: s.runSettings,
-        runAchievements: s.runAchievements,
-        intervalWorkouts: s.intervalWorkouts,
-        challenges: s.challenges,
-        waterEntries: s.waterEntries,
-      }));
+      await AsyncStorage.setItem(DATA_KEY, JSON.stringify(snapshot(s)));
     } catch {
       // storage full
     }
@@ -881,4 +865,44 @@ async function loadRoutes(runs: RunSession[]): Promise<RunSession[]> {
       return { ...r, route: [] };
     }
   }));
+}
+
+function snapshot(s: AppState) {
+  return {
+    isLoggedIn: s.isLoggedIn,
+    authMode: s.authMode,
+    profile: s.profile,
+    workouts: s.workouts,
+    templates: s.templates,
+    // Routes live under their own keys: Android can't read back a single value over ~2 MB.
+    runs: s.runs.map((r) => ({ ...r, route: [] as RoutePoint[] })),
+    activeWorkout: s.activeWorkout,
+    meals: s.meals,
+    waterLog: s.waterLog,
+    customFoods: s.customFoods,
+    measurements: s.measurements,
+    personalRecords: s.personalRecords,
+    achievements: s.achievements,
+    streak: s.streak,
+    favoriteFoods: s.favoriteFoods,
+    restTimerSeconds: s.restTimerSeconds,
+    shoes: s.shoes,
+    runningPRs: s.runningPRs,
+    runGoals: s.runGoals,
+    runSettings: s.runSettings,
+    runAchievements: s.runAchievements,
+    intervalWorkouts: s.intervalWorkouts,
+    challenges: s.challenges,
+    waterEntries: s.waterEntries,
+  };
+}
+
+export interface Backup { app: 'gofit'; version: 1; data: ReturnType<typeof snapshot> }
+
+let loading: Promise<void> | null = null;
+
+/** Loads saved data once per process, so reopening the screen mid-run can't overwrite live state. */
+export function ensureLoaded(): Promise<void> {
+  loading ??= useStore.getState().loadData();
+  return loading;
 }

@@ -64,6 +64,35 @@
           "cameraPermission": "GoFit needs camera access to scan food barcodes.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "GoFitToday",
+              "label": "GoFit Today",
+              "description": "Your coach's plan and daily progress",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "GoFitWater",
+              "label": "GoFit Water",
+              "description": "Add a glass without opening the app",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ]
   }

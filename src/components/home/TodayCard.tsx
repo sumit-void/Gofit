@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ActivityRings, Card, CountUp, Pressable } from '../ui';
+import { moveMinutes } from '../../lib/stats';
 import { useStore } from '../../lib/store';
 import { colors, fontSize, fontWeight, spacing } from '../../lib/theme';
 
@@ -13,11 +14,7 @@ export function TodayCard({ today, kcal, water }: { today: string; kcal: number;
   const runs = useStore((s) => s.runs);
   const workouts = useStore((s) => s.workouts);
 
-  const moveMin = (
-    runs.filter((r) => r.date === today).reduce((t, r) => t + r.activeDuration, 0) +
-    workouts.filter((w) => w.date === today && w.endTime)
-      .reduce((t, w) => t + (new Date(w.endTime!).getTime() - new Date(w.startTime).getTime()) / 1000, 0)
-  ) / 60;
+  const moveMin = moveMinutes(runs, workouts, today);
 
   const rows = [
     { label: 'Move', value: moveMin, goal: `${MOVE_GOAL_MIN} min`, progress: moveMin / MOVE_GOAL_MIN, color: colors.accent.green, to: '/(tabs)/gym' as const },

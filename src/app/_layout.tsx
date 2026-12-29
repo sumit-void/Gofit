@@ -6,7 +6,8 @@ import { Toast } from '../components/ui';
 import { dayKey } from '../lib/dates';
 import { setHapticsEnabled } from '../lib/haptics';
 import '../lib/runTracking';
-import { useStore } from '../lib/store';
+import { ensureLoaded, useStore } from '../lib/store';
+import { syncWidgets } from '../widgets';
 import { colors } from '../lib/theme';
 
 export default function RootLayout() {
@@ -14,10 +15,11 @@ export default function RootLayout() {
   const haptics = useStore((s) => s.runSettings.haptics);
 
   useEffect(() => {
-    useStore.getState().loadData().finally(() => setReady(true));
+    ensureLoaded().finally(() => setReady(true));
   }, []);
 
   useEffect(() => setHapticsEnabled(haptics), [haptics]);
+  useEffect(() => (ready ? syncWidgets() : undefined), [ready]);
 
   useEffect(() => {
     let day = dayKey();

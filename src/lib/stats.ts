@@ -121,3 +121,10 @@ export function computeAchievements(
     return { ...a, progress, unlockedAt };
   });
 }
+
+export function moveMinutes(runs: RunSession[], workouts: Workout[], day: string): number {
+  const running = runs.filter((r) => r.date === day).reduce((t, r) => t + r.activeDuration, 0);
+  const lifting = workouts.filter((w) => w.date === day && w.endTime)
+    .reduce((t, w) => t + (new Date(w.endTime!).getTime() - new Date(w.startTime).getTime()) / 1000, 0);
+  return (running + lifting) / 60;
+}
