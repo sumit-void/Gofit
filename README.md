@@ -1,1 +1,118 @@
-# Gofit
+<div align="center">
+
+# GoFit
+
+**A fitness tracker that also coaches you.** It logs your runs, lifts and meals, then uses them to decide what you should do next.
+
+[![CI](https://github.com/sumit-void/Gofit/actions/workflows/ci.yml/badge.svg)](https://github.com/sumit-void/Gofit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](LICENSE)
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6.svg)
+
+[**Download the Android app**](https://github.com/sumit-void/Gofit/releases/latest)
+
+<img src="docs/screenshots/home.png" width="30%" alt="Home screen with today's plan and activity rings" />
+<img src="docs/screenshots/run.png" width="30%" alt="Live run with street map, pace and goal bar" />
+<img src="docs/screenshots/map.png" width="30%" alt="Finished route coloured by pace" />
+
+<img src="docs/screenshots/coach.png" width="30%" alt="Coach suggesting the next run" />
+<img src="docs/screenshots/gym.png" width="30%" alt="Workout with suggested weight and reps" />
+<img src="docs/screenshots/food.png" width="30%" alt="Food log with a protein suggestion" />
+
+</div>
+
+## Why
+
+Most trackers tell you what you did. If you run the same 5 km every week, or have been stuck on 10 kg dumbbells for a month, they just draw a flat line. GoFit notices, and tells you to run 5.5 km or pick up the 12s.
+
+It works offline, needs no account, and keeps your data on your phone.
+
+## What it does
+
+**Coach**
+- Picks today's session from your goal, training days and history
+- Suggests three next runs (longer, faster, easy) and tracks the goal live
+- Sets your weight and reps for every exercise, with the reason
+- Adjusts calories from your real food log and weight trend
+
+**Running**
+- Records with the screen off, with live map, splits, pace and climb
+- Auto-pause, voice updates and vibration every kilometre
+- Finds your best 1K, 5K and 10K inside longer runs
+- Pan, zoom and colour any route by pace
+
+**Gym and food**
+- 70 exercises, custom templates, warm-up sets, rest timer
+- 270+ foods with a large Indian section, barcode scanning, online search
+- Suggestions that respect vegetarian and egg-only diets
+
+**Everywhere**
+- Simple mode for beginners, Advanced mode for every stat
+- Android home-screen widgets: today's plan, and one-tap water
+- Backup and restore to a file
+
+## How the coach decides
+
+The rules are plain, tested functions in [`src/lib/coach.ts`](src/lib/coach.ts). There is no black box, and every suggestion explains itself.
+
+| Decision | Rule | Based on |
+| --- | --- | --- |
+| Run distance | About 10% beyond the longest run of the last 30 days, then a speed session | [Frandsen et al., 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110): in 5,205 runners, bigger single-run jumps went with more injuries |
+| Lifting weight | Add reps up to the top of the range, then add weight. Repeat after one miss, drop 10% after two | Double progression, as in [Liftosaur](https://www.liftosaur.com/docs/docs) |
+| Protein | 1.6 g per kg while losing fat or building muscle | [Morton et al., 2018](https://pubmed.ncbi.nlm.nih.gov/28698222/) |
+| Calories | Formula first, then corrected from intake and weight trend after two weeks | Energy balance, about 7,700 kcal per kg |
+
+It won't set a calorie deficit for anyone under 18 or already underweight. GoFit gives general training suggestions, not medical advice.
+
+## Engineering notes
+
+- **GPS filtering** ([`runEngine.ts`](src/lib/runEngine.ts)). Raw GPS adds distance while you stand still and invents hills. Fixes are checked for accuracy, plausible speed and drift, and tests replay noisy simulated runs to hold the error under 4%.
+- **Runs survive a locked phone.** Location comes from an Android foreground service, and a run in progress is saved as it goes, so a crash or restart can be resumed.
+- **Storage that scales.** Android can't read a stored value above about 2 MB, so routes are simplified (Douglas-Peucker), packed and stored one per key.
+- **Derived, not stored.** Streaks, records and badges are computed from history, so deleting a run always leaves them correct.
+
+## Run it yourself
+
+```bash
+git clone https://github.com/sumit-void/Gofit.git
+cd Gofit
+npm install
+npx expo start --web        # quick look in a browser
+npx expo run:android        # full app; needs Android Studio
+```
+
+```bash
+npm test                    # coach, GPS and stats tests
+npm run typecheck
+```
+
+Online food search uses a shared demo key with low limits. For your own, get a free [USDA key](https://fdc.nal.usda.gov/api-key-signup) and set `EXPO_PUBLIC_USDA_API_KEY` in `.env`.
+
+## Built with
+
+Expo and React Native, TypeScript, Expo Router, Zustand, React Native SVG and Vitest.
+
+```
+src/app          screens (file-based routes)
+src/components   UI kit, maps, run and coach components
+src/lib          coach, GPS engine, stats, storage
+src/widgets      Android home-screen widgets
+tests            unit tests with simulated runs
+```
+
+## Roadmap
+
+- [ ] Training reminders
+- [ ] Interval workouts with guided steps
+- [ ] GPX export and import
+- [ ] Health Connect sync
+- [ ] Optional cloud sync (a Supabase schema is in `supabase/`, not connected yet)
+- [ ] iOS testing
+
+Issues and pull requests are welcome.
+
+## Credits
+
+Maps © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Food data from [Open Food Facts](https://world.openfoodfacts.org) (ODbL) and [USDA FoodData Central](https://fdc.nal.usda.gov). GoFit is not affiliated with Strava.
+
+[MIT License](LICENSE)
