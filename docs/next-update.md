@@ -46,3 +46,30 @@ Version 1.1.0 has two home-screen widgets: Today (plan and progress) and Water.
 - **Lock screen:** steps, rings, water and start run, on phones that allow it
 
 To check before building: which One UI versions accept lock-screen widgets from other apps. Where they don't, use the live notification from item 1 on the lock screen.
+
+## 5. Check for updates inside the app
+
+A "Check for updates" button in Profile that gets new versions without finding and reinstalling an APK by hand.
+
+- Shows the current version, what's new, download progress, then restarts into the new version
+- Also checks quietly once a day and shows a small notice; never interrupts a run or workout
+- **Most updates** (screens, coach rules, fixes): downloaded and applied inside the app
+- **Updates that change native parts** (new permissions, widgets, sensors): the app downloads the new APK and opens Android's install prompt; data is kept
+
+To check before building: Expo's update service (EAS Update) and its free limits against self-hosting. Needs an Expo account owned by the user. Only works from the first version that includes it.
+
+## 6. Google login with cloud backup
+
+Optional. The app keeps working with no account.
+
+- Sign in with Google from the first screen or Profile, next to the current Back up and Restore buttons
+- Saves everything automatically: runs with routes, workouts, meals, water, measurements, goals, coach settings
+- New phone: install, sign in with the same account, and all data comes back
+- Works offline and syncs later; shows the last backup time; handles two phones without losing data
+- Sign out, and delete my cloud data
+
+To decide before building: a private app folder in the user's own Google Drive (fits "stored in my Google account", no server to run) or Supabase (better for live sync and future social features). Needs a Google Cloud project owned by the user, and a privacy policy.
+
+## Do first: permanent signing key
+
+Releases are signed with a shared debug key today. Google login and safe updates both need a private key that never changes. Switching keys means one last uninstall and reinstall, so users should back up first. The key must be stored safely by the owner and never committed.
