@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { dayKey } from './dates';
+import { activities, planNudges } from './discipline';
 import { learnHabits, planReminders, ReminderKind } from './schedule';
 import { useStore } from './store';
 
@@ -23,6 +24,10 @@ export async function turnOnReminders(): Promise<boolean> {
   return true;
 }
 
+export async function allowNotifications(): Promise<boolean> {
+  return (await Notifications.requestPermissionsAsync()).granted;
+}
+
 let running = false;
 let again = false;
 
@@ -33,15 +38,19 @@ export async function scheduleReminders(): Promise<void> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
     const s = useStore.getState();
-    if (s.prefs.reminders !== 'on') return;
+    const { commitment, name } = s.profile;
+    const learned = s.prefs.reminders === 'on';
+    if (!learned && !commitment) return;
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
     await Notifications.setNotificationChannelAsync(CHANNEL, {
       name: 'Your routine', importance: Notifications.AndroidImportance.DEFAULT, vibrationPattern: [0, 200],
     });
-    const plan = planReminders(currentHabits(), s, {
-      meals: s.prefs.remindMeals, water: s.prefs.remindWater, training: s.prefs.remindTraining,
+    const nudges = commitment ? planNudges(commitment, activities(s.runs, s.workouts), name, { from: s.prefs.quietFrom, to: s.prefs.quietTo }, new Date()) : [];
+    const usual = !learned ? [] : planReminders(currentHabits(), s, {
+      meals: s.prefs.remindMeals, water: s.prefs.remindWater, training: s.prefs.remindTraining && !commitment,
       quietFrom: s.prefs.quietFrom, quietTo: s.prefs.quietTo,
     }, new Date());
-    for (const r of plan) {
+    for (const r of [...nudges, ...usual].slice(0, 60)) {
       await Notifications.scheduleNotificationAsync({
         identifier: r.id,
         content: { title: r.title, body: r.body, data: { kind: r.kind } },
@@ -57,7 +66,8 @@ export async function scheduleReminders(): Promise<void> {
 }
 
 function open(kind?: ReminderKind) {
-  if (kind === 'run') router.navigate('/(tabs)/run');
+  if (kind === 'coach') router.navigate('/coach');
+  else if (kind === 'run') router.navigate('/(tabs)/run');
   else if (kind === 'gym') router.navigate('/(tabs)/gym');
   else if (kind === 'water') router.navigate('/(tabs)');
   else if (kind) { useStore.setState({ foodRequested: true }); router.navigate('/(tabs)/nutrition'); }
@@ -68,7 +78,7 @@ export function startReminders(): () => void {
   const later = () => { clearTimeout(timer); timer = setTimeout(scheduleReminders, 3000); };
   later();
   const stop = useStore.subscribe((s, p) => {
-    if (s.meals !== p.meals || s.waterEntries !== p.waterEntries || s.runs !== p.runs || s.workouts !== p.workouts || s.prefs !== p.prefs) later();
+    if (s.meals !== p.meals || s.waterEntries !== p.waterEntries || s.runs !== p.runs || s.workouts !== p.workouts || s.prefs !== p.prefs || s.profile.commitment !== p.profile.commitment) later();
   });
   const taps = Notifications.addNotificationResponseReceivedListener((r) => {
     Notifications.clearLastNotificationResponse();

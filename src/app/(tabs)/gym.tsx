@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { KeptBanner } from '../../components/coach/KeptBanner';
 import { ActivityResult, useStore } from '../../lib/store';
 import { Button, Card, Confetti, NumberInput, Pressable, RestTimer, SearchBar, Sheet } from '../../components/ui';
 import { gymTemplates } from '../../data/templates';
@@ -488,6 +489,7 @@ function WorkoutSheet({ workout, result, onClose }: { workout: Workout; result: 
   return (
     <Sheet visible onClose={onClose} title={result ? 'Workout complete' : workout.name}>
       <Text style={styles.sheetDate}>{result ? `${workout.name} · ` : ''}{relativeDay(workout.date)}</Text>
+      {result && <KeptBanner />}
       <View style={styles.sheetStats}>
         {[[formatDuration(seconds), 'Time'], [volume.toLocaleString(), 'Volume (kg)'], [String(sets.length), 'Sets']].map(([v, l]) => (
           <View key={l} style={styles.sheetStat}>

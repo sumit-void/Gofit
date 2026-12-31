@@ -1,15 +1,16 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TextInput, Switch, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { Button, Card, Pressable, ProgressRing, Sheet } from '../../components/ui';
 import { calcBMI, getBMICategory, calcBMR, calcTDEE, calc1RM, parseNum } from '../../lib/calculators';
 import { native } from '../../native';
 import { CloudCard } from '../../components/profile/CloudCard';
+import { IslandSettings } from '../../components/profile/IslandSettings';
 import { ReminderSettings } from '../../components/profile/ReminderSettings';
 import { UpdateCard } from '../../components/profile/UpdateCard';
 import { exportBackup, pickBackup } from '../../lib/backup';
@@ -28,8 +29,7 @@ export default function ProfileScreen() {
   const prefs = useStore((s) => s.prefs);
   const updatePrefs = useStore((s) => s.updatePrefs);
   const [showReminders, setShowReminders] = useState(false);
-  const [island, setIsland] = useState<boolean | null>(null);
-  useFocusEffect(useCallback(() => { setIsland(native?.canShowIsland() ?? null); }, []));
+  const [showIsland, setShowIsland] = useState(false);
   const workouts = useStore((s) => s.workouts);
   const runs = useStore((s) => s.runs);
   const streak = useStore((s) => s.streak);
@@ -265,7 +265,7 @@ export default function ProfileScreen() {
         <LinkRow icon="walk" label="Steps" hint={prefs.steps ? 'Counting all day' : 'Off'} onPress={() => router.push('/steps')} />
         <LinkRow icon="trending-up" label="Progress charts" onPress={() => router.push('/progress')} />
         <LinkRow icon="notifications" label="Reminders" hint={prefs.reminders === 'on' ? 'On' : prefs.reminders === 'learning' ? 'Learning' : 'Off'} onPress={() => setShowReminders(true)} />
-        {island === false && <LinkRow icon="ellipse" label="Show in Now Bar" hint="Off" onPress={() => native?.openIslandSettings()} />}
+        {!!native && <LinkRow icon="ellipse" label="Island" hint={prefs.island ? 'On' : 'Off'} onPress={() => setShowIsland(true)} />}
       </View>
       {Platform.OS === 'android' && (
         <Card style={{ marginTop: spacing.md }}>
@@ -306,6 +306,7 @@ export default function ProfileScreen() {
 
       <View style={{ height: 90 }} />
 
+      <Sheet visible={showIsland} onClose={() => setShowIsland(false)} title="Island"><IslandSettings /></Sheet>
       <Sheet visible={showReminders} onClose={() => setShowReminders(false)} title="Reminders"><ReminderSettings /></Sheet>
 
       {/* Edit Profile Modal */}

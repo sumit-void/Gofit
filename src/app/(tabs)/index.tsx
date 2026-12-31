@@ -134,7 +134,7 @@ export default function Dashboard() {
           </Text>
           <Text style={styles.date}>{format(new Date(), 'EEEE, MMM d')}</Text>
         </View>
-        {streak.currentStreak > 0 && (
+        {streak.currentStreak > 0 && !profile.commitment && (
         <LinearGradient
           colors={[colors.accent.green, colors.accent.greenDark]}
           style={styles.streakBadge}
@@ -177,6 +177,7 @@ export default function Dashboard() {
       </Card>
 
       </Appear>
+      {!profile.commitment && (
       <Appear index={3}>
       {/* Weekly Activity Dots */}
       <Card style={styles.weekCard}>
@@ -199,6 +200,7 @@ export default function Dashboard() {
       </Card>
 
       </Appear>
+      )}
 
       {/* Latest Run Card (Strava-style) */}
       {latestRun && (

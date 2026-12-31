@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Button, Card, Pressable } from '../ui';
+import { Button, Card, Pressable, Sheet } from '../ui';
+import { native } from '../../native';
+import { IslandSettings } from '../profile/IslandSettings';
 import { enableReminders, habitDays } from '../profile/ReminderSettings';
 import { currentHabits } from '../../lib/reminders';
 import { clockText } from '../../lib/schedule';
@@ -13,6 +15,16 @@ import { colors, fontSize, fontWeight, spacing } from '../../lib/theme';
 
 /** At most one card at a time, so Home never turns into a list of requests. */
 export function Prompts() {
+  const [island, setIsland] = useState(false);
+  return (
+    <>
+      <PromptPicker setIsland={setIsland} />
+      <Sheet visible={island} onClose={() => setIsland(false)} title="Island"><IslandSettings /></Sheet>
+    </>
+  );
+}
+
+function PromptPicker({ setIsland }: { setIsland: (on: boolean) => void }) {
   const prefs = useStore((s) => s.prefs);
   const hasActivity = useStore((s) => s.runs.length + s.workouts.length + Object.keys(s.meals).length > 0);
   const updatePrefs = useStore((s) => s.updatePrefs);
@@ -33,6 +45,9 @@ export function Prompts() {
         />
       );
     }
+  }
+  if (!!native && !prefs.island && !prefs.islandSeen && hasActivity) {
+    return <Prompt icon="ellipse" title="Get the GoFit island" text="See your run or workout in a small pill while you use other apps." action="Set it up" onPress={() => { updatePrefs({ islandSeen: true }); setIsland(true); }} onDismiss={() => updatePrefs({ islandSeen: true })} />;
   }
   if (!prefs.steps && hasActivity && stepsSupported()) {
     return <Prompt icon="walk" title="Count your steps too?" text="GoFit can count your walking all day, even when it's closed." action="Set up steps" onPress={() => router.push('/steps')} />;

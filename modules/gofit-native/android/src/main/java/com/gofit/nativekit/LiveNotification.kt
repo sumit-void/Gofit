@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
@@ -65,7 +66,6 @@ object LiveNotification {
       .setColor(color)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_WORKOUT)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -89,7 +89,28 @@ object LiveNotification {
       val intent = Intent(context, LiveActionReceiver::class.java).setAction("com.gofit.live.${action.id}").putExtra("id", action.id)
       builder.addAction(0, action.label, PendingIntent.getBroadcast(context, 100 + i, intent, flags))
     }
+    builder.addExtras(samsungExtras(s, color))
     return builder.build()
+  }
+
+  /** What Samsung's own live notifications read. Other phones ignore it, as does One UI for apps it hasn't allowed. */
+  private fun samsungExtras(s: LiveState, color: Int) = Bundle().apply {
+    val k = "android.ongoingActivityNoti"
+    putInt("$k.style", 1)
+    putString("$k.primaryInfo", s.title)
+    putString("$k.secondaryInfo", s.text)
+    putInt("$k.chipBgColor", color)
+    putString("$k.chipExpandedText", s.chip)
+    putString("$k.nowbarPrimaryInfo", s.title)
+    putString("$k.nowbarSecondaryInfo", s.text)
+    if (s.progress >= 0) {
+      putInt("$k.progress", s.progress.coerceIn(0, 100))
+      putInt("$k.progressMax", 100)
+    }
+    if (s.actions.isNotEmpty()) {
+      putInt("$k.actionType", 1)
+      putInt("$k.actionPrimarySet", 0)
+    }
   }
 
   /** The run's foreground service already owns a notification; updating that one avoids showing two. */

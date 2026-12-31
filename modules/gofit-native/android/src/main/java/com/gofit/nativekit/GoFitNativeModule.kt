@@ -34,9 +34,39 @@ class GoFitNativeModule : Module() {
     OnCreate { instance = WeakReference(this@GoFitNativeModule) }
     OnDestroy { if (instance?.get() === this@GoFitNativeModule) instance = null }
 
-    Function("showRun") { state: LiveState -> LiveNotification.showRun(context, state) }
-    Function("showGym") { state: LiveState, restEndsAt: Double, buzz: Boolean -> WorkoutService.show(context, state, restEndsAt, buzz) }
-    Function("hideGym") { WorkoutService.stop(context) }
+    Function("showRun") { state: LiveState ->
+      Island.update(context, state)
+      LiveNotification.showRun(context, state)
+    }
+    Function("hideRun") { Island.clear(context, "run") }
+    Function("showGym") { state: LiveState, restEndsAt: Double, buzz: Boolean ->
+      Island.update(context, state)
+      WorkoutService.show(context, state, restEndsAt, buzz)
+    }
+    Function("hideGym") {
+      Island.clear(context, "gym")
+      WorkoutService.stop(context)
+    }
+
+    Function("setIsland") { on: Boolean -> Island.setEnabled(context, on) }
+    Function("canFloat") { Island.allowed(context) }
+    Function("openFloatSettings") {
+      context.startActivity(
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    }
+    OnActivityEntersBackground { Island.setBackground(context, true) }
+    OnActivityEntersForeground { Island.setBackground(context, false) }
+
+    Function("phoneInfo") {
+      mapOf("maker" to Build.MANUFACTURER, "sdk" to Build.VERSION.SDK_INT, "oneUi" to oneUiVersion())
+    }
+    Function("openDeveloperSettings") {
+      val developer = Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+      val screen = if (developer) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS
+      context.startActivity(Intent(screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      developer
+    }
 
     /** null when this Android version has no island or status-bar chip. */
     Function("canShowIsland") {
@@ -113,6 +143,14 @@ class GoFitNativeModule : Module() {
         if (e.statusCode == 16 || e.statusCode == 12501) promise.resolve(null) else promise.reject(googleError(e))
       }
     }
+  }
+
+  /** Samsung exposes this as 80500 for One UI 8.5; 0 on other phones. */
+  private fun oneUiVersion(): Double = try {
+    val platform = Build.VERSION::class.java.getDeclaredField("SEM_PLATFORM_INT").getInt(null) - 90000
+    if (platform < 0) 0.0 else platform / 10000 + (platform % 10000) / 100 / 10.0
+  } catch (e: ReflectiveOperationException) {
+    0.0
   }
 
   private fun googleError(e: Exception): CodedException {

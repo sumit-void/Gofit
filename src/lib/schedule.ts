@@ -2,7 +2,7 @@ import { differenceInCalendarDays } from 'date-fns';
 import { dayKey, parseDay, shiftDay } from './dates';
 import { MealEntry, RunSession, WaterEntry, Workout } from './types';
 
-export type ReminderKind = 'breakfast' | 'lunch' | 'dinner' | 'water' | 'run' | 'gym';
+export type ReminderKind = 'breakfast' | 'lunch' | 'dinner' | 'water' | 'run' | 'gym' | 'coach';
 
 export interface Habit {
   kind: ReminderKind;
@@ -118,9 +118,10 @@ const TEXT: Record<ReminderKind, [string, string]> = {
   water: ['Water break', 'You usually have a glass about now.'],
   run: ['Your usual run is in 30 minutes', 'Your coach has a plan ready.'],
   gym: ['Your workout is in 30 minutes', 'Your weights are already set.'],
+  coach: ['', ''],
 };
 
-const isQuiet = (minute: number, from: number, to: number) => (from > to ? minute >= from || minute < to : minute >= from && minute < to);
+export const isQuiet = (minute: number, from: number, to: number) => (from > to ? minute >= from || minute < to : minute >= from && minute < to);
 
 /** Reminders for the coming week, leaving out anything already logged today. */
 export function planReminders(habits: Habit[], h: History, prefs: ReminderPrefs, now: Date, days = 7): Reminder[] {

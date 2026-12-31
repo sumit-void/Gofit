@@ -2,6 +2,7 @@ import { differenceInCalendarDays } from 'date-fns';
 import { exercises } from '../data/exercises';
 import { calcBMI, calcBMR, calcTDEE, formatPace } from './calculators';
 import { parseDay, shiftDay, weekStartKey } from './dates';
+import { activities, readDiscipline } from './discipline';
 import {
   BodyMeasurement, Exercise, FoodItem, MealEntry, RunSession, UserProfile, Workout, WorkoutTemplate,
 } from './types';
@@ -291,6 +292,13 @@ export function adviseFood(p: UserProfile, eaten: { kcal: number; protein: numbe
   return pick ? { text: gap, ...pick } : { text: gap };
 }
 
+/** The ten-minute version, for days when the full session won't happen. */
+export const shortRun: RunPlan = { kind: 'easy', title: 'Just ten minutes', km: 1.2, why: 'Walk or jog, any pace. Ten minutes keeps your promise.' };
+
+export const shortWorkout = (t: WorkoutTemplate): WorkoutTemplate => ({
+  ...t, name: `${t.name}, short`, exercises: t.exercises.slice(0, 2).map((e) => ({ ...e, defaultSets: Math.min(3, e.defaultSets) })),
+});
+
 // ---------- What to do today ----------
 
 export type TodayPlan =
@@ -307,13 +315,19 @@ export function planToday(
   const days = new Set([...runs, ...workouts].map((a) => a.date));
   const monday = weekStartKey(today);
   const thisWeek = [...days].filter((d) => d >= monday).length;
-  const goalDays = p.trainingDays ?? 3;
+  const goalDays = p.commitment?.days.length ?? p.trainingDays ?? 3;
+  const plan = p.commitment && readDiscipline(p.commitment, activities(runs, workouts), today);
+  const promised = plan?.today === 'today';
+  if (plan?.today === 'excused') return { type: 'rest', title: 'Get well first', why: 'No training until you feel right. Your row is safe.' };
+  if (plan && !promised && !plan.missedLast) {
+    return { type: 'rest', title: 'Rest day', why: 'Your next session will be better for it. A walk is perfect today.' };
+  }
   let inARow = 0;
   while (days.has(shiftDay(today, -1 - inARow))) inARow++;
-  if (thisWeek >= goalDays) {
+  if (!promised && thisWeek >= goalDays) {
     return { type: 'rest', title: 'Rest day', why: `You've trained ${thisWeek} days this week, which was the plan. A walk is perfect today.` };
   }
-  if (inARow >= 3) return { type: 'rest', title: 'Take today off', why: `${inARow} days in a row is a good streak. Your muscles need a day to rebuild.` };
+  if (!promised && inARow >= 3) return { type: 'rest', title: 'Take today off', why: `${inARow} days in a row is a good streak. Your muscles need a day to rebuild.` };
 
   const latest = (list: { date: string }[]) => list.reduce((m, a) => (a.date > m ? a.date : m), '');
   const focus = p.focus ?? 'both';

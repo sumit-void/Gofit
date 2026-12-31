@@ -39,11 +39,14 @@ export function startLiveActivity(): () => void {
     } catch { /* notifications are off */ }
   };
 
+  n.setIsland(useStore.getState().prefs.island);
   if (useStore.getState().activeWorkout) showGym();
   // The tracking service posts its own notification a moment after the run starts, so look again.
   const retry = setInterval(() => { if (useStore.getState().activeRun) showRun(); }, 5000);
 
   const stop = useStore.subscribe((s, p) => {
+    if (!s.activeRun && p.activeRun) { clearTimeout(trailing); n.hideRun(); }
+    if (s.prefs.island !== p.prefs.island) n.setIsland(s.prefs.island);
     if (s.activeRun !== p.activeRun && s.activeRun) {
       const urgent = s.activeRun.status !== p.activeRun?.status || s.activeRun.isAutoPaused !== p.activeRun?.isAutoPaused;
       clearTimeout(trailing);

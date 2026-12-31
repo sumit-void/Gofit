@@ -32,6 +32,9 @@ It works offline and needs no account. Your data stays on your phone unless you 
 ## What it does
 
 **Coach**
+- Holds you to a promise: your days, your time, your reason, in a friendly or tough voice
+- Counts promises kept in a row, where rest days and sick days never break the row
+- "Just 10 minutes" on hard days, and "Don't miss twice" after a slip
 - Picks today's session from your goal, training days and history
 - Suggests three next runs (longer, faster, easy) and tracks the goal live
 - Sets your weight and reps for every exercise, with the reason
@@ -51,7 +54,7 @@ It works offline and needs no account. Your data stays on your phone unless you 
 - Suggestions that respect vegetarian and egg-only diets
 
 **Everywhere**
-- Live run and workout in the notification area, with Pause, Skip rest and Set done. On Android 16 it also asks for a status-bar chip, which Samsung shows in the Now Bar
+- Live run and workout in the notification area, with Pause, Skip rest and Set done. A floating island shows it over other apps on any phone. Android 16's status-bar chip and Samsung's Now Bar are supported where the phone allows it
 - All-day step counting, with the app closed
 - Reminders learned from your own routine, after two quiet weeks
 - Strength, pace and weight charts

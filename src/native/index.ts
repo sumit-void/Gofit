@@ -19,7 +19,14 @@ interface Subscription { remove(): void }
 interface GoFitNativeModule {
   showRun(state: LiveState): boolean;
   showGym(state: LiveState, restEndsAt: number, buzz: boolean): void;
+  hideRun(): void;
   hideGym(): void;
+  setIsland(on: boolean): void;
+  canFloat(): boolean;
+  openFloatSettings(): void;
+  phoneInfo(): { maker: string; sdk: number; oneUi: number };
+  /** Opens developer options, or About phone when they aren't unlocked yet (returns false). */
+  openDeveloperSettings(): boolean;
   canShowIsland(): boolean | null;
   openIslandSettings(): void;
   stepsAvailable(): boolean;

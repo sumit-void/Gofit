@@ -5,13 +5,16 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Appear, Button, Card, Pressable } from '../components/ui';
 import { CoachSetup } from '../components/coach/CoachSetup';
+import { PromiseSetup } from '../components/coach/PromiseSetup';
+import { WeekPromise } from '../components/coach/WeekPromise';
 import { RunOptions } from '../components/coach/RunOptions';
 import { exercises } from '../data/exercises';
 import { adviseLift, LiftMove, planFood } from '../lib/coach';
 import { useToday } from '../lib/dates';
 import { toast } from '../lib/feedback';
 import { useStore } from '../lib/store';
-import { useTodayPlan } from '../lib/useCoach';
+import { coachWords, weekReview } from '../lib/discipline';
+import { updateCommitment, useDiscipline, useTodayPlan } from '../lib/useCoach';
 import { colors, fontSize, fontWeight, radius, spacing } from '../lib/theme';
 
 const MOVES: Record<LiftMove, { icon: keyof typeof Ionicons.glyphMap; color: string }> = {
@@ -33,6 +36,11 @@ export default function CoachScreen() {
   const measurements = useStore((s) => s.measurements);
   const updateProfile = useStore((s) => s.updateProfile);
   const [setup, setSetup] = useState(false);
+  const [promise, setPromise] = useState(false);
+  const d = useDiscipline();
+  const c = profile.commitment;
+  const now = new Date();
+  const words = c && d ? coachWords(c, d, profile.name.split(' ')[0], today, now.getHours() * 60 + now.getMinutes()) : null;
 
   const recentLifts = [...new Set(workouts.flatMap((w) => w.exercises.map((e) => e.exerciseId)))].slice(0, 10)
     .map((id) => ({
@@ -48,14 +56,37 @@ export default function CoachScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} style={styles.iconBtn} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text.primary} /></Pressable>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} style={styles.iconBtn} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text.primary} /></Pressable>
         <Text style={styles.headerTitle}>Your coach</Text>
         <Pressable onPress={() => setSetup(true)} style={styles.iconBtn} accessibilityLabel="Change goals"><Ionicons name="options" size={20} color={colors.text.primary} /></Pressable>
       </View>
       <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.huge }}>
         <Appear>
-          <Text style={styles.today}>{plan.title}</Text>
-          <Text style={styles.why}>{plan.why}</Text>
+          {c && d && words ? (
+            <>
+              <Text style={styles.today}>{words.title}</Text>
+              <Text style={styles.why}>{words.body}</Text>
+              <Card style={{ marginTop: spacing.xl }}>
+                <WeekPromise week={d.week} />
+                <View style={styles.record}>
+                  {[[String(d.inARow), 'in a row'], [String(d.bestRow), 'best row'], [d.promised ? `${Math.round((d.kept / d.promised) * 100)}%` : '--', 'kept, 4 weeks']].map(([v, l]) => (
+                    <View key={l} style={styles.target}><Text style={styles.targetValue}>{v}</Text><Text style={styles.small}>{l}</Text></View>
+                  ))}
+                </View>
+                <Text style={styles.small}>{weekReview(d)}</Text>
+                {!!c.why && <Text style={styles.reason}>“{c.why}”</Text>}
+                {d.today === 'excused'
+                  ? <Button title="I'm ready again" onPress={() => { updateCommitment({ pausedFrom: undefined, pausedUntil: undefined }); toast('Welcome back'); }} style={{ marginTop: spacing.lg }} />
+                  : <Button title="Change my promise" variant="secondary" onPress={() => setPromise(true)} style={{ marginTop: spacing.lg }} />}
+              </Card>
+            </>
+          ) : (
+            <>
+              <Text style={styles.today}>{plan.title}</Text>
+              <Text style={styles.why}>{plan.why}</Text>
+              <Button title="Make my promise" onPress={() => setPromise(true)} style={{ marginTop: spacing.lg }} />
+            </>
+          )}
         </Appear>
 
         {profile.focus !== 'gym' && (
@@ -126,6 +157,7 @@ export default function CoachScreen() {
           These are suggestions from your own logs, not medical advice. Stop if something hurts, and skip a session when you're ill.
         </Text>
       </ScrollView>
+      <PromiseSetup visible={promise} onClose={() => setPromise(false)} />
       <CoachSetup visible={setup} onClose={() => setSetup(false)} />
     </View>
   );
@@ -146,5 +178,7 @@ const styles = StyleSheet.create({
   targets: { flexDirection: 'row', marginBottom: spacing.lg },
   target: { flex: 1, alignItems: 'center' },
   targetValue: { color: colors.text.primary, fontSize: fontSize.xl, fontWeight: fontWeight.bold },
+  record: { flexDirection: 'row', marginVertical: spacing.xl },
+  reason: { color: colors.accent.greenLight, fontSize: fontSize.md, fontStyle: 'italic', marginTop: spacing.md },
   safety: { color: colors.text.muted, fontSize: fontSize.xs, lineHeight: 16, textAlign: 'center', marginTop: spacing.xxl },
 });

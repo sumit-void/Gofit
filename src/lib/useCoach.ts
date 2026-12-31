@@ -3,8 +3,9 @@ import { router } from 'expo-router';
 import { gymTemplates } from '../data/templates';
 import { planToday, RunPlan } from './coach';
 import { useToday } from './dates';
+import { activities, readDiscipline } from './discipline';
 import { useStore } from './store';
-import { WorkoutTemplate } from './types';
+import { Commitment, WorkoutTemplate } from './types';
 
 export function useTodayPlan() {
   const today = useToday();
@@ -16,6 +17,19 @@ export function useTodayPlan() {
     () => planToday(profile, runs, workouts, gymTemplates(custom), today),
     [profile, runs, workouts, custom, today],
   );
+}
+
+export function useDiscipline() {
+  const today = useToday();
+  const commitment = useStore((s) => s.profile.commitment);
+  const runs = useStore((s) => s.runs);
+  const workouts = useStore((s) => s.workouts);
+  return useMemo(() => (commitment ? readDiscipline(commitment, activities(runs, workouts), today) : null), [commitment, runs, workouts, today]);
+}
+
+export function updateCommitment(change: Partial<Commitment>) {
+  const { profile, updateProfile } = useStore.getState();
+  if (profile.commitment) updateProfile({ commitment: { ...profile.commitment, ...change } });
 }
 
 export function beginRun(plan?: RunPlan) {

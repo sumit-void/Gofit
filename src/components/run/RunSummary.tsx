@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Confetti, ElevationChart, MapExplorer, PaceChart, Pressable, RouteMap } from '../ui';
+import { KeptBanner } from '../coach/KeptBanner';
 import { activityNoun, activityTitle, effortColor, PR_LABELS, RUN_TYPES } from '../../lib/activities';
 import { formatDuration, formatPace } from '../../lib/calculators';
 import { shareGpx } from '../../lib/backup';
@@ -80,6 +81,7 @@ export function RunSummary({ run, onClose }: { run: RunSession; onClose: () => v
           ))}
         </Animated.View>
       )}
+      {result && <KeptBanner />}
       {run.notes ? <Text style={styles.notes}>{run.notes}</Text> : null}
 
       {/* Route Map */}

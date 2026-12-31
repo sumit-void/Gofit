@@ -8,7 +8,7 @@ import { clockText, daysLearned, Habit, LEARNING_DAYS } from '../../lib/schedule
 import { useStore } from '../../lib/store';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
 
-const NAMES = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', water: 'Water', run: 'Run', gym: 'Workout' };
+const NAMES = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', water: 'Water', run: 'Run', gym: 'Workout', coach: 'Coach' };
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const QUIET: [string, number, number][] = [['9 pm to 8 am', 21 * 60, 8 * 60], ['10 pm to 7 am', 22 * 60, 7 * 60], ['11 pm to 6 am', 23 * 60, 6 * 60]];
 

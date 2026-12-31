@@ -51,6 +51,7 @@ export const DEFAULT_PREFS: Prefs = {
   quietFrom: 22 * 60,
   quietTo: 7 * 60,
   widgetStyle: 'dark',
+  island: false,
 };
 
 const DEFAULT_ACHIEVEMENTS: RunAchievement[] = [

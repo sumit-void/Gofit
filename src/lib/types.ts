@@ -265,6 +265,22 @@ export interface BodyMeasurement {
   thighRight?: number;
 }
 
+/** The user's training promise. */
+export interface Commitment {
+  /** 0 = Sunday. */
+  days: number[];
+  /** Minutes after midnight. */
+  minute: number;
+  why?: string;
+  style: 'kind' | 'strict';
+  since: string;
+  /** Sessions moved to another day, by original day. */
+  moved?: Record<string, string>;
+  /** Ill, injured or away: no nudges, no missed days. */
+  pausedFrom?: string;
+  pausedUntil?: string;
+}
+
 export interface UserProfile {
   id?: string;
   name: string;
@@ -281,6 +297,7 @@ export interface UserProfile {
   trainingDays?: number;
   diet?: 'veg' | 'egg' | 'all';
   coachReady?: boolean;
+  commitment?: Commitment;
   activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
   calorieTarget: number;
   proteinTarget: number;
@@ -383,4 +400,7 @@ export interface Prefs {
   quietFrom: number;
   quietTo: number;
   widgetStyle: 'dark' | 'light' | 'clear';
+  /** GoFit's floating pill. */
+  island: boolean;
+  islandSeen?: boolean;
 }
