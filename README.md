@@ -81,6 +81,7 @@ It won't set a calorie deficit for anyone under 18 or already underweight. GoFit
 - **Storage that scales.** Android can't read a stored value above about 2 MB, so routes are simplified (Douglas-Peucker), packed and stored one per key.
 - **Two phones, one history.** Cloud backup [merges by entry](src/lib/merge.ts) instead of overwriting, and remembers deletions so removed items don't return.
 - **Updates are verified.** The app only installs a release whose SHA-256 matches the one GitHub publishes, and Android rejects any APK not signed with the same key.
+- **Android's live-update rule changed.** Android 16.0 only promotes a colorized notification and later releases refuse one. Native tests check both against the real framework code.
 - **A small native module.** [`modules/gofit-native`](modules/gofit-native) covers what no library did: live notifications, the Recording API for steps, installs and Drive sign-in.
 - **Derived, not stored.** Streaks, records and badges are computed from history, so deleting a run always leaves them correct.
 
@@ -97,6 +98,8 @@ npx expo run:android        # full app; needs Android Studio
 ```bash
 npm test                    # coach, GPS and stats tests
 npm run typecheck
+npx expo prebuild --platform android && cd android
+./gradlew :gofit-native:testDebugUnitTest   # island and live notification on Android 11, 16 and 17 (needs Java 17 and 21)
 ```
 
 Online food search uses a shared demo key with low limits. For your own, get a free [USDA key](https://fdc.nal.usda.gov/api-key-signup) and set `EXPO_PUBLIC_USDA_API_KEY` in `.env`.

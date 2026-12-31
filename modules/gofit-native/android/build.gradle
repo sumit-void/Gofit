@@ -12,10 +12,22 @@ android {
     versionCode 1
     versionName '1.0.0'
   }
+  testOptions {
+    unitTests.includeAndroidResources = true
+  }
 }
 
 dependencies {
   implementation 'androidx.core:core-ktx:1.17.0'
   implementation 'com.google.android.gms:play-services-fitness:21.3.0'
   implementation 'com.google.android.gms:play-services-auth:22.0.0'
+
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.17'
+}
+
+// Android 16's test runtime needs Java 21, while the app itself is built with 17.
+tasks.withType(Test).configureEach {
+  jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.access=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.access=ALL-UNNAMED', '--add-opens=java.base/java.lang=ALL-UNNAMED', '--add-opens=java.base/java.util=ALL-UNNAMED'
+  javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }

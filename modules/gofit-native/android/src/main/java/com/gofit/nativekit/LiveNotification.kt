@@ -52,6 +52,10 @@ object LiveNotification {
     manager(context).createNotificationChannel(channel)
   }
 
+  /** Android 16.0 only promotes colorized notifications; from 16 QPR1 on, a colorized one is refused. */
+  private fun needsColorizedPromotion() =
+    Build.VERSION.SDK_INT == 36 && Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1
+
   fun build(context: Context, s: LiveState): Notification {
     ensureChannel(context)
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -70,6 +74,7 @@ object LiveNotification {
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .setRequestPromotedOngoing(true)
+      .setColorized(needsColorizedPromotion())
     if (open != null) builder.setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
     if (s.chip.isNotEmpty()) builder.setShortCriticalText(s.chip)
     if (s.clockAt > 0) {
