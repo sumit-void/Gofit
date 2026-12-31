@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../../components/ui';
+import { Button, Logo } from '../../components/ui';
 import { parseNum } from '../../lib/calculators';
 import { cloudSupported, signIn, useCloud } from '../../lib/cloud';
 import { toast } from '../../lib/feedback';
@@ -42,9 +41,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.huge, paddingBottom: insets.bottom + spacing.xxl }]}
         >
-          <LinearGradient colors={[colors.accent.green, colors.accent.greenDark]} style={styles.logo}>
-            <Ionicons name="fitness" size={36} color="#fff" />
-          </LinearGradient>
+          <View style={styles.logo}><Logo size={92} /></View>
           <Text style={styles.title}>Welcome to GoFit</Text>
           <Text style={styles.sub}>Runs, workouts and food in one place. No account needed.</Text>
 
@@ -76,7 +73,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: spacing.xxl },
-  logo: { width: 68, height: 68, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl },
+  logo: { marginBottom: spacing.xl },
   title: { fontSize: fontSize.xxxl, fontWeight: fontWeight.black, color: colors.text.primary },
   sub: { fontSize: fontSize.md, lineHeight: 22, color: colors.text.secondary, marginTop: spacing.sm, marginBottom: spacing.lg },
   label: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.text.secondary, marginTop: spacing.xl, marginBottom: spacing.sm },

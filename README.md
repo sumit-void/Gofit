@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo/logo-512.png" width="120" alt="GoFit logo: a G with a mountain peak inside" />
+
 # GoFit
 
 **A fitness tracker that also coaches you.** It logs your runs, lifts and meals, then uses them to decide what you should do next.

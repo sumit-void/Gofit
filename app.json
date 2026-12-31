@@ -56,7 +56,7 @@
           "locationAlwaysAndWhenInUsePermission": "GoFit keeps recording your run while the screen is off.",
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true,
-          "androidForegroundServiceIcon": "./assets/android-icon-monochrome.png"
+          "androidForegroundServiceIcon": "./assets/notification-icon.png"
         }
       ],
       [
@@ -204,7 +204,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/android-icon-monochrome.png",
+          "icon": "./assets/notification-icon.png",
           "color": "#22C55E"
         }
       ]
