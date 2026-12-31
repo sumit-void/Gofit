@@ -46,3 +46,6 @@ yarn-error.*
 
 # signing key: never commit
 credentials/
+
+# native module build output
+modules/*/android/build/
