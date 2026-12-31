@@ -25,7 +25,7 @@
 
 Most trackers tell you what you did. If you run the same 5 km every week, or have been stuck on 10 kg dumbbells for a month, they just draw a flat line. GoFit notices, and tells you to run 5.5 km or pick up the 12s.
 
-It works offline, needs no account, and keeps your data on your phone.
+It works offline and needs no account. Your data stays on your phone unless you choose to back it up to your own Google Drive.
 
 ## What it does
 
@@ -40,16 +40,21 @@ It works offline, needs no account, and keeps your data on your phone.
 - Auto-pause, voice updates and vibration every kilometre
 - Finds your best 1K, 5K and 10K inside longer runs
 - Pan, zoom and colour any route by pace
+- Guided intervals that buzz at every change, from presets or your own
+- GPX export for Strava, Garmin and Komoot
 
 **Gym and food**
-- 70 exercises, custom templates, warm-up sets, rest timer
+- 70 exercises, custom templates, warm-up sets, rest timer that buzzes with the screen off
 - 270+ foods with a large Indian section, barcode scanning, online search
 - Suggestions that respect vegetarian and egg-only diets
 
 **Everywhere**
+- Live run and workout in the notification area, with Pause, Skip rest and Set done. On Android 16 it also asks for a status-bar chip, which Samsung shows in the Now Bar
+- All-day step counting, with the app closed
+- Reminders learned from your own routine, after two quiet weeks
+- Strength, pace and weight charts
+- Ten Android widgets in dark, light and see-through
 - Simple mode for beginners, Advanced mode for every stat
-- Android home-screen widgets: today's plan, and one-tap water
-- Backup and restore to a file
 
 ## How the coach decides
 
@@ -69,6 +74,9 @@ It won't set a calorie deficit for anyone under 18 or already underweight. GoFit
 - **GPS filtering** ([`runEngine.ts`](src/lib/runEngine.ts)). Raw GPS adds distance while you stand still and invents hills. Fixes are checked for accuracy, plausible speed and drift, and tests replay noisy simulated runs to hold the error under 4%.
 - **Runs survive a locked phone.** Location comes from an Android foreground service, and a run in progress is saved as it goes, so a crash or restart can be resumed.
 - **Storage that scales.** Android can't read a stored value above about 2 MB, so routes are simplified (Douglas-Peucker), packed and stored one per key.
+- **Two phones, one history.** Cloud backup [merges by entry](src/lib/merge.ts) instead of overwriting, and remembers deletions so removed items don't return.
+- **Updates are verified.** The app only installs a release whose SHA-256 matches the one GitHub publishes, and Android rejects any APK not signed with the same key.
+- **A small native module.** [`modules/gofit-native`](modules/gofit-native) covers what no library did: live notifications, the Recording API for steps, installs and Drive sign-in.
 - **Derived, not stored.** Streaks, records and badges are computed from history, so deleting a run always leaves them correct.
 
 ## Run it yourself
@@ -97,16 +105,15 @@ src/app          screens (file-based routes)
 src/components   UI kit, maps, run and coach components
 src/lib          coach, GPS engine, stats, storage
 src/widgets      Android home-screen widgets
+modules          native Android module (Kotlin)
 tests            unit tests with simulated runs
 ```
 
 ## Roadmap
 
-- [ ] Training reminders
-- [ ] Interval workouts with guided steps
-- [ ] GPX export and import
-- [ ] Health Connect sync
-- [ ] Optional cloud sync (a Supabase schema is in `supabase/`, not connected yet)
+- [ ] Read past steps and heart rate from Health Connect
+- [ ] Import GPX files
+- [ ] Friends and shared challenges
 - [ ] iOS testing
 
 Issues and pull requests are welcome.

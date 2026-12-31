@@ -16,11 +16,12 @@ export function LineChart({ points, width, height = 170, color, unit }: {
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (height - pad.t - pad.b);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const last = points.length - 1;
+  const fill = `area${color.replace('#', '')}`;
   return (
     <View accessible accessibilityLabel={`Chart from ${points[0].value} to ${points[last].value} ${unit}`}>
       <Svg width={width} height={height}>
         <Defs>
-          <LinearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={color} stopOpacity={0.28} /><Stop offset="1" stopColor={color} stopOpacity={0} />
           </LinearGradient>
         </Defs>
@@ -30,7 +31,7 @@ export function LineChart({ points, width, height = 170, color, unit }: {
             <SvgText x={pad.l - 6} y={y(v) + 4} fontSize={10} fill={colors.text.muted} textAnchor="end">{v.toFixed(spread < 5 ? 1 : 0)}</SvgText>
           </React.Fragment>
         ))}
-        <Path d={`${line} L${x(last)},${height - pad.b} L${x(0)},${height - pad.b} Z`} fill="url(#area)" />
+        <Path d={`${line} L${x(last)},${height - pad.b} L${x(0)},${height - pad.b} Z`} fill={`url(#${fill})`} />
         <Path d={line} stroke={color} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
         <Circle cx={x(last)} cy={y(points[last].value)} r={5} fill={color} stroke={colors.bg.card} strokeWidth={2} />
         <SvgText x={pad.l} y={height - 6} fontSize={10} fill={colors.text.muted}>{points[0].label}</SvgText>
@@ -56,7 +57,7 @@ export function BarChart({ bars, width, height = 150, color, goal, summary }: {
             <React.Fragment key={i}>
               <Rect x={i * slot + (slot - w) / 2} y={base - 3} width={w} height={3} rx={1.5} fill={colors.bg.elevated} />
               {h > 0 && <Rect x={i * slot + (slot - w) / 2} y={base - h} width={w} height={h} rx={Math.min(5, w / 2)} fill={color} opacity={goal && b.value < goal ? 0.55 : 1} />}
-              {!!b.label && <SvgText x={i * slot + slot / 2} y={height - 5} fontSize={10} fill={colors.text.muted} textAnchor="middle">{b.label}</SvgText>}
+              {!!b.label && <SvgText x={i === 0 && slot < 20 ? 0 : i * slot + slot / 2} y={height - 5} fontSize={10} fill={colors.text.muted} textAnchor={i === 0 && slot < 20 ? 'start' : 'middle'}>{b.label}</SvgText>}
             </React.Fragment>
           );
         })}

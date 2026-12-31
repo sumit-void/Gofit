@@ -20,6 +20,7 @@ export const useUpdates = create<UpdateState>(() => ({ status: 'idle', release: 
 let lastCheck = 0;
 
 export async function checkForUpdate(quiet = false): Promise<void> {
+  if (!native) return;
   const { status } = useUpdates.getState();
   if (status === 'checking' || status === 'downloading' || status === 'ready') return;
   if (quiet && Date.now() - lastCheck < 24 * 3600000) return;

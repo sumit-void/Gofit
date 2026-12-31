@@ -56,11 +56,14 @@ export function learnHabits(h: History, today: string, firstDay: string | undefi
   const habits: Habit[] = [];
 
   const addSplit = (kind: ReminderKind, times: { day: string; minute: number }[]) => {
-    for (const days of [WEEKDAYS, WEEKEND]) {
+    const found = [WEEKDAYS, WEEKEND].flatMap((days) => {
       const list = times.filter((t) => days.includes(weekday(t.day)));
       const minute = usualTime(list.map((t) => t.minute));
-      if (minute !== null) habits.push({ kind, days, minute, seen: list.length });
-    }
+      return minute === null ? [] : [{ kind, days, minute, seen: list.length }];
+    });
+    const [a, b] = found;
+    if (a && b && Math.abs(a.minute - b.minute) <= 20) habits.push({ kind, days: [...WEEKDAYS, ...WEEKEND], minute: a.minute, seen: a.seen + b.seen });
+    else habits.push(...found);
   };
 
   for (const kind of ['breakfast', 'lunch', 'dinner'] as const) {
