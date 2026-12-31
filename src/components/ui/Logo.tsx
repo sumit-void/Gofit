@@ -24,7 +24,7 @@ export function Logo({ size = 88 }: { size?: number }) {
           </LinearGradient>
         </Defs>
         <AnimatedPath
-          d="g" fill="none" stroke="url(#logo)" strokeWidth={90} strokeLinecap="round" strokeLinejoin="round"
+          d="M613.2 233.9 A296 296 0 1 0 808.0 512.0 L668 512 L560 380 L432 560" fill="none" stroke="url(#logo)" strokeWidth={90} strokeLinecap="round" strokeLinejoin="round"
           strokeDasharray={LENGTH} strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [LENGTH, 0] })}
         />
       </Svg>
