@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Confetti, ElevationChart, MapExplorer, PaceChart, Pressable, RouteMap } from '../ui';
 import { activityNoun, activityTitle, effortColor, PR_LABELS, RUN_TYPES } from '../../lib/activities';
 import { formatDuration, formatPace } from '../../lib/calculators';
+import { shareGpx } from '../../lib/backup';
 import { relativeDay } from '../../lib/dates';
 import { confirm, toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
@@ -181,6 +182,7 @@ export function RunSummary({ run, onClose }: { run: RunSession; onClose: () => v
       </Pressable>
       <View style={styles.footer}>
         <Button title="Share" variant="secondary" onPress={share} style={{ flex: 1 }} />
+ {run.route.length > 1 && <Button title="GPX" variant="secondary" onPress={() => shareGpx(run).catch(() => toast('Couldn\'t create the file'))} style={{ flex: 1 }} />}
         <Button title="Delete" variant="danger" onPress={remove} style={{ flex: 1 }} />
       </View>
     </ScrollView>

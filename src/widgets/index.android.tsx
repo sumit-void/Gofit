@@ -1,30 +1,17 @@
 import React from 'react';
 import { registerWidgetTaskHandler, requestWidgetUpdate, WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { gymTemplates } from '../data/templates';
-import { planToday } from '../lib/coach';
-import { dayKey } from '../lib/dates';
-import { moveMinutes } from '../lib/stats';
 import { ensureLoaded, useStore } from '../lib/store';
-import { TodayWidget, WaterWidget, WidgetData } from './GoFitWidgets';
+import { syncSteps } from '../lib/steps';
+import { widgetData } from './data';
+import {
+  FoodWidget, LastRunWidget, RingsWidget, StartRunWidget, StepsWidget, StreakWidget, TodayWidget, WaterWidget, WeekWidget, WorkoutWidget,
+} from './GoFitWidgets';
 
-const WIDGETS = { GoFitToday: TodayWidget, GoFitWater: WaterWidget };
+const WIDGETS = {
+  GoFitToday: TodayWidget, GoFitWater: WaterWidget, GoFitSteps: StepsWidget, GoFitRings: RingsWidget, GoFitStreak: StreakWidget,
+  GoFitStartRun: StartRunWidget, GoFitWorkout: WorkoutWidget, GoFitFood: FoodWidget, GoFitWeek: WeekWidget, GoFitLastRun: LastRunWidget,
+};
 type WidgetName = keyof typeof WIDGETS;
-
-function widgetData(): WidgetData {
-  const s = useStore.getState();
-  const today = dayKey();
-  const plan = planToday(s.profile, s.runs, s.workouts, gymTemplates(s.templates), today);
-  return {
-    title: s.profile.coachReady ? plan.title : 'GoFit',
-    sub: s.profile.coachReady ? plan.why : 'Tap to set up your coach',
-    streak: s.streak.currentStreak,
-    moveMin: Math.round(moveMinutes(s.runs, s.workouts, today)),
-    kcal: Math.round((s.meals[today] ?? []).reduce((t, m) => t + m.foodItem.calories * m.servings, 0)),
-    kcalGoal: s.profile.calorieTarget,
-    waterMl: s.waterLog[today] ?? 0,
-    waterGoal: s.profile.waterTarget,
-  };
-}
 
 const render = (name: WidgetName) => {
   const Widget = WIDGETS[name];
@@ -40,6 +27,7 @@ export function registerWidgets() {
   registerWidgetTaskHandler(async ({ widgetInfo, widgetAction, clickAction, renderWidget }: WidgetTaskHandlerProps) => {
     if (widgetAction === 'WIDGET_DELETED') return;
     await ensureLoaded();
+    if (widgetAction === 'WIDGET_UPDATE') await syncSteps();
     if (widgetAction === 'WIDGET_CLICK' && clickAction === 'ADD_WATER') {
       useStore.getState().addWater(250);
       await useStore.getState().flush();
@@ -56,7 +44,7 @@ export function syncWidgets(): () => void {
   };
   schedule();
   const stop = useStore.subscribe((s, p) => {
-    if (s.waterLog !== p.waterLog || s.meals !== p.meals || s.runs !== p.runs || s.workouts !== p.workouts || s.profile !== p.profile) schedule();
+    if (s.waterLog !== p.waterLog || s.meals !== p.meals || s.runs !== p.runs || s.workouts !== p.workouts || s.profile !== p.profile || s.steps !== p.steps || s.prefs !== p.prefs) schedule();
   });
   return () => { clearTimeout(timer); stop(); };
 }

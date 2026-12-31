@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { formatDuration } from '../../lib/calculators';
+import { native } from '../../native';
 import { haptics } from '../../lib/haptics';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
 
@@ -18,7 +19,8 @@ export function RestTimer({ endsAt, total, onChange, onDone }: {
   }, []);
 
   useEffect(() => {
-    if (left === 0) { haptics.restDone(); onDone(); return; }
+    // On Android the workout service buzzes, so it also works with the screen off.
+    if (left === 0) { if (!native) haptics.restDone(); onDone(); return; }
     if (left <= 3 && lastBeep.current !== left) { lastBeep.current = left; haptics.countdownTick(); }
   }, [left]);
 

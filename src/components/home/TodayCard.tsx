@@ -13,10 +13,14 @@ export function TodayCard({ today, kcal, water }: { today: string; kcal: number;
   const profile = useStore((s) => s.profile);
   const runs = useStore((s) => s.runs);
   const workouts = useStore((s) => s.workouts);
+  const steps = useStore((s) => s.steps);
+  const prefs = useStore((s) => s.prefs);
 
   const moveMin = moveMinutes(runs, workouts, today);
 
+  const walked = steps[today]?.steps ?? 0;
   const rows = [
+    ...(prefs.steps ? [{ label: 'Steps', value: walked, goal: prefs.stepGoal.toLocaleString(), progress: walked / prefs.stepGoal, color: colors.status.info, to: '/steps' as const, decimals: 0 }] : []),
     { label: 'Move', value: moveMin, goal: `${MOVE_GOAL_MIN} min`, progress: moveMin / MOVE_GOAL_MIN, color: colors.accent.green, to: '/(tabs)/gym' as const },
     { label: 'Eat', value: kcal, goal: `${profile.calorieTarget} kcal`, progress: kcal / profile.calorieTarget, color: colors.status.warning, to: '/(tabs)/nutrition' as const },
     { label: 'Drink', value: water / 1000, goal: `${(profile.waterTarget / 1000).toFixed(1)} L`, progress: water / profile.waterTarget, color: colors.brand.blueLight, to: '/(tabs)/nutrition' as const, decimals: 1 },
@@ -24,14 +28,14 @@ export function TodayCard({ today, kcal, water }: { today: string; kcal: number;
 
   return (
     <Card style={styles.card}>
-      <ActivityRings rings={rows} />
+      <ActivityRings rings={rows} stroke={rows.length > 3 ? 11 : 13} />
       <View style={styles.rows}>
         {rows.map((r) => (
           <Pressable key={r.label} onPress={() => router.navigate(r.to)} style={styles.row} accessibilityLabel={`${r.label}, ${Math.round(r.progress * 100)}% of goal`}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.label, { color: r.color }]}>{r.label}</Text>
               <View style={styles.valueRow}>
-                <CountUp value={r.value} format={(n) => n.toFixed(r.decimals ?? 0)} style={styles.value} />
+                <CountUp value={r.value} format={(n) => (r.decimals ? n.toFixed(r.decimals) : Math.round(n).toLocaleString())} style={styles.value} />
                 <Text style={styles.goal}> / {r.goal}</Text>
               </View>
             </View>

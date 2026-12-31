@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { CoachCard } from '../../components/coach/CoachCard';
 import { TodayCard } from '../../components/home/TodayCard';
+import { Prompts } from '../../components/home/Prompts';
 import { GettingStarted } from '../../components/home/GettingStarted';
 import { useStore } from '../../lib/store';
 import { Appear, Bar, Card, ModeSwitch, Pressable, RouteMap, Sheet, StatCard } from '../../components/ui';
@@ -146,6 +147,7 @@ export default function Dashboard() {
 
       <Appear index={0}><CoachCard /></Appear>
       <Appear index={0}><TodayCard today={todayStr} kcal={totalCals} water={todayWater} /></Appear>
+      <Appear index={1}><Prompts /></Appear>
       <Appear index={1}><GettingStarted /></Appear>
       <Appear index={2}>
       {/* Water Tracker */}
@@ -257,6 +259,12 @@ export default function Dashboard() {
           gradient={colors.gradient.blue}
         />
       </View>
+
+      <Pressable onPress={() => router.push('/progress')} style={styles.progressBtn}>
+        <Ionicons name="trending-up" size={20} color={colors.accent.greenLight} />
+        <Text style={[styles.reportBtnTitle, { flex: 1 }]}>Progress charts</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.text.muted} />
+      </Pressable>
 
       {/* Weekly Report Button */}
       <Pressable onPress={() => setShowReport(true)} style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
@@ -846,6 +854,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     padding: spacing.lg, borderRadius: radius.lg,
     marginBottom: spacing.lg,
+  },
+  progressBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg,
+    backgroundColor: colors.bg.card, marginBottom: spacing.md,
   },
   reportBtnTitle: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: '#fff' },
   reportBtnSub: { fontSize: fontSize.xs, color: 'rgba(255,255,255,0.7)', marginTop: 2 },

@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoFit",
     "slug": "gofit",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -33,9 +33,10 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "CAMERA",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "ACTIVITY_RECOGNITION"
       ],
-      "versionCode": 2,
+      "versionCode": 3,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW"
@@ -78,7 +79,8 @@
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 1800000
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
             },
             {
               "name": "GoFitWater",
@@ -89,7 +91,104 @@
               "targetCellWidth": 2,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 1800000
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitSteps",
+              "label": "GoFit Steps",
+              "description": "Today's steps and goal",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitRings",
+              "label": "GoFit Rings",
+              "description": "Steps, movement, food and water at a glance",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitStreak",
+              "label": "GoFit Streak",
+              "description": "Days in a row",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitStartRun",
+              "label": "GoFit Start run",
+              "description": "Start recording in one tap",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitWorkout",
+              "label": "GoFit Next workout",
+              "description": "What to lift next",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen"
+            },
+            {
+              "name": "GoFitFood",
+              "label": "GoFit Food",
+              "description": "Calories and protein left today",
+              "minWidth": "250dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "GoFitWeek",
+              "label": "GoFit Week",
+              "description": "Steps for the last seven days",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen"
+            },
+            {
+              "name": "GoFitLastRun",
+              "label": "GoFit Last run",
+              "description": "Your latest route and pace",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "widgetCategory": "home_screen"
             }
           ]
         }
@@ -99,6 +198,14 @@
         {
           "enforceContrast": false,
           "style": "light"
+        }
+      ],
+      "./plugins/withReleaseSigning",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#22C55E"
         }
       ]
     ]

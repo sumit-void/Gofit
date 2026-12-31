@@ -2,14 +2,23 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { dayKey } from './dates';
+import { toGpx } from './gpx';
 import { Backup, useStore } from './store';
+import { RunSession } from './types';
 
 export async function exportBackup(): Promise<void> {
-  const file = new File(Paths.cache, `gofit-backup-${dayKey()}.json`);
+  await shareText(`gofit-backup-${dayKey()}.json`, JSON.stringify(useStore.getState().toBackup()), 'application/json', 'Save your GoFit backup');
+}
+
+export const shareGpx = (run: RunSession) =>
+  shareText(`gofit-${run.date}-${run.distance.toFixed(1)}km.gpx`, toGpx(run), 'application/gpx+xml', 'Send this activity');
+
+async function shareText(name: string, text: string, mimeType: string, dialogTitle: string) {
+  const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
   file.create();
-  file.write(JSON.stringify(useStore.getState().toBackup()));
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your GoFit backup' });
+  file.write(text);
+  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
 }
 
 /** Returns null when the user cancels; throws if the file isn't a GoFit backup. */

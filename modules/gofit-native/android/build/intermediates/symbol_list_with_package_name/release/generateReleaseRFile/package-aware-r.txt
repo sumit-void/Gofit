@@ -1,0 +1,4 @@
+com.gofit.nativekit
+drawable gofit_live_gym
+drawable gofit_live_run
+xml gofit_update_paths

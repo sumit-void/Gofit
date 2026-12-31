@@ -6,6 +6,8 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/ui';
 import { parseNum } from '../../lib/calculators';
+import { cloudSupported, signIn, useCloud } from '../../lib/cloud';
+import { toast } from '../../lib/feedback';
 import { useStore } from '../../lib/store';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
 
@@ -14,12 +16,22 @@ export default function LoginScreen() {
   const login = useStore((s) => s.login);
   const profile = useStore((s) => s.profile);
   const updateProfile = useStore((s) => s.updateProfile);
+  const cloud = useCloud();
   const [name, setName] = useState(profile.name === 'Athlete' ? '' : profile.name);
   const [weight, setWeight] = useState(profile.currentWeight?.toString() ?? '');
 
   const start = () => {
     updateProfile({ name: name.trim() || 'Athlete', currentWeight: parseNum(weight) || undefined });
     login();
+    router.replace('/(tabs)');
+  };
+
+  const restore = async () => {
+    const { ok, restored } = await signIn();
+    if (!ok) return;
+    if (!restored) { toast('No backup in this account yet. Tap Get started.'); return; }
+    login();
+    toast('Welcome back. Your data is here.');
     router.replace('/(tabs)');
   };
 
@@ -50,6 +62,10 @@ export default function LoginScreen() {
 
           <View style={{ flex: 1, minHeight: spacing.xxxl }} />
           <Button title="Get started" size="lg" onPress={start} fullWidth />
+          {cloudSupported && (
+            <Button title="I already use GoFit, sign in with Google" variant="ghost" loading={cloud.status === 'syncing'} onPress={restore} fullWidth style={{ marginTop: spacing.sm }} />
+          )}
+          {cloud.error && <Text style={styles.error}>{cloud.error}</Text>}
           <Text style={styles.privacy}>Your workouts, runs and meals are stored on this phone.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -69,5 +85,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg, fontSize: fontSize.lg, color: colors.text.primary,
   },
   hint: { fontSize: fontSize.xs, color: colors.text.muted, marginTop: spacing.sm },
+  error: { fontSize: fontSize.sm, color: colors.status.warning, textAlign: 'center', marginTop: spacing.sm },
   privacy: { fontSize: fontSize.xs, color: colors.text.muted, textAlign: 'center', marginTop: spacing.lg },
 });

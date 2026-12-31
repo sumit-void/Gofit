@@ -5,7 +5,7 @@ import {
   BodyMeasurement, UserProfile, PersonalRecord, Achievement, DayStreak,
   WorkoutExercise, WorkoutSet, RoutePoint, RunType,
   ActivityType, Shoe, RunningPR, RunGoal, RunSettings,
-  IntervalWorkout, RunAchievement, Challenge, WaterEntry,
+  IntervalStep, IntervalWorkout, RunAchievement, Challenge, WaterEntry, DaySteps, Prefs,
 } from './types';
 import { dayKey } from './dates';
 import { adviseLift, RunPlan } from './coach';
@@ -41,6 +41,18 @@ const DEFAULT_RUN_SETTINGS: RunSettings = {
   defaultRunType: 'easy',
 };
 
+export const DEFAULT_PREFS: Prefs = {
+  steps: false,
+  stepGoal: 8000,
+  reminders: 'learning',
+  remindMeals: true,
+  remindWater: true,
+  remindTraining: true,
+  quietFrom: 22 * 60,
+  quietTo: 7 * 60,
+  widgetStyle: 'dark',
+};
+
 const DEFAULT_ACHIEVEMENTS: RunAchievement[] = [
   { id: 'first_run', title: 'First Steps', description: 'Complete your first run', icon: 'footsteps', category: 'milestone', progress: 0, target: 1 },
   { id: 'run_5k', title: '5K Runner', description: 'Complete a 5K run', icon: 'ribbon', category: 'distance', progress: 0, target: 5 },
@@ -74,6 +86,7 @@ interface AppState {
   runFullscreen: boolean;
   runRequested: boolean;
   runPlan: RunPlan | null;
+  intervalPlan: IntervalStep[] | null;
   foodRequested: boolean;
   weightRequested: boolean;
 
@@ -92,7 +105,13 @@ interface AppState {
   streak: DayStreak;
   favoriteFoods: string[];
   restTimerSeconds: number;
-  restTimerActive: boolean;
+  restEndsAt: number | null;
+
+  steps: Record<string, DaySteps>;
+  prefs: Prefs;
+  /** Ids removed here, with the time, so a cloud merge doesn't bring them back. */
+  deleted: Record<string, number>;
+  changedAt: number;
 
   // Strava features
   shoes: Shoe[];
@@ -166,7 +185,7 @@ interface AppState {
   updateChallengeProgress: () => void;
 
   setRestTimer: (seconds: number) => void;
-  setRestTimerActive: (active: boolean) => void;
+  updatePrefs: (updates: Partial<Prefs>) => void;
 
   loadData: () => Promise<void>;
   saveData: () => void;
@@ -200,6 +219,7 @@ export const useStore = create<AppState>((set, get) => ({
   runFullscreen: false,
   runRequested: false,
   runPlan: null,
+  intervalPlan: null,
   foodRequested: false,
   weightRequested: false,
   profile: defaultProfile,
@@ -217,7 +237,11 @@ export const useStore = create<AppState>((set, get) => ({
   streak: defaultStreak,
   favoriteFoods: [],
   restTimerSeconds: 90,
-  restTimerActive: false,
+  restEndsAt: null,
+  steps: {},
+  prefs: DEFAULT_PREFS,
+  deleted: {},
+  changedAt: 0,
 
   shoes: [],
   runningPRs: [],
@@ -229,7 +253,7 @@ export const useStore = create<AppState>((set, get) => ({
   waterEntries: {},
 
   login: () => {
-    set({ isLoggedIn: true, authMode: 'guest' });
+    set((s) => ({ isLoggedIn: true, authMode: 'guest', prefs: { ...s.prefs, firstDay: s.prefs.firstDay ?? today() } }));
     get().saveData();
   },
   logout: () => {
@@ -356,7 +380,7 @@ export const useStore = create<AppState>((set, get) => ({
       const old = personalRecords.find((p) => p.exerciseId === pr.exerciseId);
       return !old || pr.estimated1RM > old.estimated1RM;
     });
-    set({ workouts: next, activeWorkout: null });
+    set({ workouts: next, activeWorkout: null, restEndsAt: null });
     get().refreshDerived();
     return {
       id: completed.id,
@@ -366,11 +390,12 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   cancelWorkout: () => {
-    set({ activeWorkout: null });
+    set({ activeWorkout: null, restEndsAt: null });
     get().saveData();
   },
 
   deleteWorkout: (id) => {
+    forget(id);
     set((s) => ({ workouts: s.workouts.filter((w) => w.id !== id) }));
     get().refreshDerived();
   },
@@ -389,6 +414,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteTemplate: (id) => {
+    forget(id);
     set((s) => ({ templates: s.templates.filter((t) => t.id !== id) }));
     get().saveData();
   },
@@ -422,8 +448,10 @@ export const useStore = create<AppState>((set, get) => ({
         shoeId: resolvedShoeId,
         goalKm: runPlan?.km,
         goalPace: runPlan?.pace,
+        intervals: get().intervalPlan ?? undefined,
       },
       runPlan: null,
+      intervalPlan: null,
     });
   },
 
@@ -525,6 +553,7 @@ export const useStore = create<AppState>((set, get) => ({
   clearRunResult: () => set({ lastRunResult: null }),
 
   deleteRun: (id) => {
+    forget(id);
     const run = get().runs.find((r) => r.id === id);
     if (!run) return;
     set((s) => ({
@@ -540,8 +569,9 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   refreshDerived: () => {
-    const { runs, workouts, runAchievements } = get();
-    const streak = computeStreak([...runs, ...workouts].map((a) => a.date));
+    const { runs, workouts, runAchievements, steps, prefs } = get();
+    const walked = prefs.steps ? Object.keys(steps).filter((d) => steps[d].steps >= prefs.stepGoal) : [];
+    const streak = computeStreak([...[...runs, ...workouts].map((a) => a.date), ...walked]);
     set({
       streak,
       runningPRs: computeRunningPRs(runs),
@@ -593,6 +623,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteShoe: (id) => {
+    forget(id);
     set((s) => ({ shoes: s.shoes.filter((sh) => sh.id !== id) }));
     get().saveData();
   },
@@ -611,6 +642,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteRunGoal: (id) => {
+    forget(id);
     set((s) => ({ runGoals: s.runGoals.filter((g) => g.id !== id) }));
     get().saveData();
   },
@@ -624,6 +656,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteIntervalWorkout: (id) => {
+    forget(id);
     set((s) => ({
       intervalWorkouts: s.intervalWorkouts.filter((w) => w.id !== id),
     }));
@@ -640,6 +673,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   removeMealEntry: (date, id) => {
+    forget(id);
     set((s) => {
       const dayMeals = (s.meals[date] || []).filter((m) => m.id !== id);
       return { meals: { ...s.meals, [date]: dayMeals } };
@@ -680,11 +714,13 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteMeasurement: (id) => {
+    forget(id);
     set((s) => ({ measurements: s.measurements.filter((m) => m.id !== id) }));
     get().saveData();
   },
 
   removeWaterEntry: (date, id) => {
+    forget(id);
     set((s) => {
       const entries = (s.waterEntries[date] || []);
       const entry = entries.find((e) => e.id === id);
@@ -747,7 +783,10 @@ export const useStore = create<AppState>((set, get) => ({
     set({ restTimerSeconds: seconds });
     get().saveData();
   },
-  setRestTimerActive: (active) => set({ restTimerActive: active }),
+  updatePrefs: (updates) => {
+    set((s) => ({ prefs: { ...s.prefs, ...updates } }));
+    get().saveData();
+  },
 
   loadData: async () => {
     let raw: string | null = null;
@@ -786,6 +825,10 @@ export const useStore = create<AppState>((set, get) => ({
         activeWorkout: data.activeWorkout ?? null,
         runs: await loadRoutes(data.runs ?? []),
         activeRun: await loadActiveRun(),
+        steps: data.steps ?? {},
+        prefs: { ...DEFAULT_PREFS, ...data.prefs, firstDay: data.prefs?.firstDay ?? firstDayOf(data) },
+        deleted: data.deleted ?? {},
+        changedAt: data.changedAt ?? 0,
       });
       get().refreshDerived();
     } catch {
@@ -794,6 +837,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   saveData: () => {
+    set({ changedAt: Date.now() });
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => get().flush(), 200);
   },
@@ -825,6 +869,17 @@ function mergeAchievements(defaults: RunAchievement[], saved?: RunAchievement[])
     const existing = saved.find((s) => s.id === d.id);
     return existing ? { ...d, progress: existing.progress, unlockedAt: existing.unlockedAt } : d;
   });
+}
+
+function forget(id: string) {
+  const cutoff = Date.now() - 365 * 86400000;
+  const kept = Object.entries(useStore.getState().deleted).filter(([, at]) => at > cutoff);
+  useStore.setState({ deleted: { ...Object.fromEntries(kept), [id]: Date.now() } });
+}
+
+function firstDayOf(data: Partial<BackupData>): string {
+  const days = [...(data.runs ?? []).map((r) => r.date), ...(data.workouts ?? []).map((w) => w.date), ...Object.keys(data.meals ?? {}), ...Object.keys(data.waterLog ?? {})];
+  return days.reduce((m, d) => (d < m ? d : m), today());
 }
 
 function pickSettings(saved?: Partial<RunSettings>): RunSettings {
@@ -894,10 +949,15 @@ function snapshot(s: AppState) {
     intervalWorkouts: s.intervalWorkouts,
     challenges: s.challenges,
     waterEntries: s.waterEntries,
+    steps: s.steps,
+    prefs: s.prefs,
+    deleted: s.deleted,
+    changedAt: s.changedAt,
   };
 }
 
-export interface Backup { app: 'gofit'; version: 1; data: ReturnType<typeof snapshot> }
+export type BackupData = ReturnType<typeof snapshot>;
+export interface Backup { app: 'gofit'; version: 1; data: BackupData }
 
 let loading: Promise<void> | null = null;
 

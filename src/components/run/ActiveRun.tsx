@@ -8,6 +8,7 @@ import { SaveActivity } from './SaveActivity';
 import { activityNoun } from '../../lib/activities';
 import { formatDuration, formatPace } from '../../lib/calculators';
 import { haptics } from '../../lib/haptics';
+import { intervalAt } from '../../lib/intervals';
 import { speak } from '../../lib/runCues';
 import { activeSeconds, MAX_ACCURACY_M } from '../../lib/runEngine';
 import { startTracking } from '../../lib/runTracking';
@@ -42,6 +43,8 @@ export function ActiveRun() {
   const kmDone = run.distance - run.splits.length;
   const status = paused ? 'Paused' : run.isAutoPaused ? 'Auto-paused' : !hasFix ? 'Searching for GPS' : 'Recording';
   const statusColor = paused || run.isAutoPaused || !hasFix ? colors.status.warning : colors.accent.green;
+
+  const interval = run.intervals ? intervalAt(run.intervals, elapsed) : null;
 
   const pause = () => { haptics.pause(); pauseRun(); speak('Paused'); };
   const resume = () => { haptics.resume(); resumeRun(); speak('Resumed'); startTracking().catch(() => {}); };
@@ -89,6 +92,15 @@ export function ActiveRun() {
           <Metric value={`${run.calories}`} label="kcal" />
         </View>
 
+        {interval && (
+          <View style={[styles.interval, interval.step?.type === 'run' && styles.intervalFast]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.intervalLabel}>{interval.step?.label ?? 'Session complete'}</Text>
+              <Text style={styles.intervalNext}>{interval.next ? `Next: ${interval.next.label}` : interval.step ? 'Last part' : 'Finish when you like'}</Text>
+            </View>
+            {interval.step && <Text style={styles.intervalTime}>{formatDuration(interval.left)}</Text>}
+          </View>
+        )}
         {!!run.goalPace && run.currentPace > 0 && (
           <Text style={[styles.paceHint, { color: Math.abs(run.currentPace - run.goalPace) < 0.17 ? colors.accent.greenLight : colors.status.warning }]}>
             {run.currentPace > run.goalPace + 0.17 ? `Speed up a little, aim for ${formatPace(run.goalPace)}`
@@ -164,6 +176,11 @@ const styles = StyleSheet.create({
   metricLabel: { fontSize: fontSize.xs, color: colors.text.secondary, marginTop: 2 },
   kmRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg },
   kmText: { fontSize: fontSize.xs, color: colors.text.secondary, fontWeight: fontWeight.semibold, fontVariant: ['tabular-nums'] },
+  interval: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bg.elevated, marginTop: spacing.md },
+  intervalFast: { backgroundColor: '#1E3A8A' },
+  intervalLabel: { color: '#fff', fontSize: fontSize.lg, fontWeight: fontWeight.bold },
+  intervalNext: { color: '#D4D4D8', fontSize: fontSize.sm },
+  intervalTime: { color: '#fff', fontSize: 34, fontWeight: fontWeight.black, fontVariant: ['tabular-nums'] },
   paceHint: { textAlign: 'center', marginTop: spacing.md, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxl, marginTop: spacing.xl },
   controlWrap: { alignItems: 'center', width: 120 },

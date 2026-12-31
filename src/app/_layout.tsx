@@ -6,6 +6,11 @@ import { Toast } from '../components/ui';
 import { dayKey } from '../lib/dates';
 import { setHapticsEnabled } from '../lib/haptics';
 import '../lib/runTracking';
+import { startCloud } from '../lib/cloud';
+import { startLiveActivity } from '../lib/liveActivity';
+import { startReminders } from '../lib/reminders';
+import { syncSteps } from '../lib/steps';
+import { checkForUpdate } from '../lib/updates';
 import { ensureLoaded, useStore } from '../lib/store';
 import { syncWidgets } from '../widgets';
 import { colors } from '../lib/theme';
@@ -19,14 +24,23 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => setHapticsEnabled(haptics), [haptics]);
-  useEffect(() => (ready ? syncWidgets() : undefined), [ready]);
+  useEffect(() => {
+    if (!ready) return;
+    const stops = [syncWidgets(), startLiveActivity(), startReminders(), startCloud()];
+    syncSteps();
+    checkForUpdate(true);
+    return () => stops.forEach((stop) => stop());
+  }, [ready]);
 
   useEffect(() => {
     let day = dayKey();
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
         useStore.getState().flush();
-      } else if (dayKey() !== day) {
+        return;
+      }
+      syncSteps();
+      if (dayKey() !== day) {
         day = dayKey();
         useStore.getState().refreshDerived();
       }

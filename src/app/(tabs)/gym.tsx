@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityResult, useStore } from '../../lib/store';
 import { Button, Card, Confetti, NumberInput, Pressable, RestTimer, SearchBar, Sheet } from '../../components/ui';
@@ -280,7 +281,8 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | nu
 
   const [elapsed, setElapsed] = useState(0);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const restEndsAt = useStore((s) => s.restEndsAt);
+  const setRestEndsAt = (at: number | null) => useStore.setState({ restEndsAt: at });
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -359,7 +361,9 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (r: ActivityResult | nu
         {workout.exercises.map((ex, exIdx) => (
           <Card key={ex.id} style={styles.exerciseCard}>
             <View style={styles.exerciseHeader}>
-              <Text style={styles.exerciseName}>{ex.exerciseName}</Text>
+              <Pressable haptic="select" onPress={() => router.push({ pathname: '/progress', params: { exercise: ex.exerciseId } })} accessibilityHint="Shows your progress">
+                <Text style={styles.exerciseName}>{ex.exerciseName}</Text>
+              </Pressable>
               <Pressable haptic="none" accessibilityLabel={`Remove ${ex.exerciseName}`}
                 onPress={() => confirm(`Remove ${ex.exerciseName}?`, 'Its sets will be cleared.', 'Remove', () => removeExercise(exIdx))}>
                 <Ionicons name="trash-outline" size={18} color={colors.status.error} />

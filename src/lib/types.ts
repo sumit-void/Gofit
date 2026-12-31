@@ -136,7 +136,8 @@ export interface IntervalWorkout {
   name: string;
   steps: IntervalStep[];
   repeats: number;
-  totalDuration?: number;
+  warmupSeconds?: number;
+  cooldownSeconds?: number;
 }
 
 // --- Achievements ---
@@ -190,10 +191,9 @@ export interface RunSession {
   /** What the coach asked for. */
   goalKm?: number;
   goalPace?: number;
+  /** The guided session, in order. */
+  intervals?: IntervalStep[];
   bestEfforts?: Partial<Record<PRDistance, number>>;
-  intervalWorkoutId?: string;
-  currentIntervalStep?: number;
-  intervalStepElapsed?: number;
 }
 
 // --- Settings ---
@@ -358,4 +358,29 @@ export interface WeeklyReport {
   newPRs: number;
   streakDays: number;
   weightChange: number | null;
+}
+
+// --- Steps ---
+export interface DaySteps {
+  steps: number;
+  meters: number;
+  kcal: number;
+  hours: number[];
+  hourMeters: number[];
+}
+
+// --- App preferences ---
+export interface Prefs {
+  /** First day the app was used, for the two-week learning period. */
+  firstDay?: string;
+  steps: boolean;
+  stepGoal: number;
+  reminders: 'learning' | 'on' | 'off';
+  remindMeals: boolean;
+  remindWater: boolean;
+  remindTraining: boolean;
+  /** Minutes after midnight. */
+  quietFrom: number;
+  quietTo: number;
+  widgetStyle: 'dark' | 'light' | 'clear';
 }

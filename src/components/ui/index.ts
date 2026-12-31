@@ -17,3 +17,5 @@ export { Appear, Bar, Confetti, CountUp } from './motion';
 export { ActivityRings } from './ActivityRings';
 export { MapExplorer } from './MapExplorer';
 export { ModeSwitch } from './ModeSwitch';
+export { BarChart, LineChart } from './charts';
+export { Screen } from './Screen';

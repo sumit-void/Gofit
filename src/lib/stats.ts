@@ -128,3 +128,21 @@ export function moveMinutes(runs: RunSession[], workouts: Workout[], day: string
     .reduce((t, w) => t + (new Date(w.endTime!).getTime() - new Date(w.startTime).getTime()) / 1000, 0);
   return (running + lifting) / 60;
 }
+
+/** Best estimated single per day for one exercise, oldest first. */
+export function liftProgress(workouts: Workout[], exerciseId: string): { date: string; value: number }[] {
+  const best = new Map<string, number>();
+  for (const w of workouts) {
+    for (const e of w.exercises) {
+      if (e.exerciseId !== exerciseId) continue;
+      for (const s of e.sets) {
+        if (!s.completed || s.isWarmup || s.weight <= 0 || s.reps <= 0) continue;
+        best.set(w.date, Math.max(best.get(w.date) ?? 0, calculate1RM(s.weight, s.reps)));
+      }
+    }
+  }
+  return [...best].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value }));
+}
+
+export const paceProgress = (runs: RunSession[]) => onlyRuns(runs).filter((r) => r.distance >= 1 && r.avgPace > 0)
+  .sort((a, b) => a.startTime.localeCompare(b.startTime)).slice(-30).map((r) => ({ date: r.date, value: r.avgPace }));

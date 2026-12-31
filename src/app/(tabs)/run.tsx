@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Appear, Card, MapExplorer, ModeSwitch, Pressable, RouteMap, Sheet } from '../../components/ui';
 import { ActiveRun } from '../../components/run/ActiveRun';
 import { RunOptions } from '../../components/coach/RunOptions';
+import { IntervalPicker } from '../../components/run/IntervalPicker';
 import { Countdown } from '../../components/run/Countdown';
 import { RunSummary } from '../../components/run/RunSummary';
 import {
@@ -17,6 +18,7 @@ import { formatDuration, formatPace, parseNum } from '../../lib/calculators';
 import { relativeDay, shiftDay, useToday, weekStartKey } from '../../lib/dates';
 import { confirm, toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
+import { flatten } from '../../lib/intervals';
 import { speak } from '../../lib/runCues';
 import { locateMe, prepareTracking, startTracking, stopTracking } from '../../lib/runTracking';
 import { useStore } from '../../lib/store';
@@ -79,10 +81,11 @@ export default function RunScreen() {
       <Countdown
         seconds={runSettings.countdownSeconds}
         label={`Starting your ${activityNoun(selectedActivity).toLowerCase()}`}
-        onCancel={() => { setCounting(false); useStore.setState({ runPlan: null }); stopTracking().catch(() => {}); }}
+        onCancel={() => { setCounting(false); useStore.setState({ runPlan: null, intervalPlan: null }); stopTracking().catch(() => {}); }}
         onDone={() => {
           haptics.start();
-          startRun(selectedType, useStore.getState().runPlan ? 'run' : selectedActivity);
+          const { intervalPlan, runPlan } = useStore.getState();
+          startRun(intervalPlan ? 'interval' : selectedType, intervalPlan || runPlan ? 'run' : selectedActivity);
           speak(`${activityNoun(selectedActivity)} started`);
           setCounting(false);
         }}
@@ -132,7 +135,7 @@ export default function RunScreen() {
         <RunHomeTab
           selectedType={selectedType} setSelectedType={setSelectedType}
           selectedActivity={selectedActivity} setSelectedActivity={setSelectedActivity}
-          handleStartRun={() => { useStore.setState({ runPlan: null }); handleStart(); }} starting={starting} problem={problem} setShowDetail={(r) => setDetailId(r.id)}
+          handleStartRun={() => { useStore.setState({ runPlan: null, intervalPlan: null }); handleStart(); }} beginIntervals={handleStart} starting={starting} problem={problem} setShowDetail={(r) => setDetailId(r.id)}
         />
       )}
       {currentTab === 'prs' && <PRsTab />}
@@ -151,10 +154,10 @@ export default function RunScreen() {
 }
 
 // ===== HOME TAB =====
-function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelectedActivity, handleStartRun, starting, problem, setShowDetail }: {
+function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelectedActivity, handleStartRun, beginIntervals, starting, problem, setShowDetail }: {
   selectedType: RunType; setSelectedType: (t: RunType) => void;
   selectedActivity: ActivityType; setSelectedActivity: (a: ActivityType) => void;
-  handleStartRun: () => void; starting: boolean; problem: keyof typeof PROBLEMS | null; setShowDetail: (r: RunSession) => void;
+  handleStartRun: () => void; beginIntervals: () => void; starting: boolean; problem: keyof typeof PROBLEMS | null; setShowDetail: (r: RunSession) => void;
 }) {
   const { width } = useWindowDimensions();
   const today = useToday();
@@ -164,6 +167,7 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
   const advanced = useStore((s) => s.runSettings.advanced);
   const [here, setHere] = useState<RoutePoint[]>([]);
   const [explore, setExplore] = useState(false);
+  const [showIntervals, setShowIntervals] = useState(false);
   useFocusEffect(useCallback(() => {
     let live = true;
     locateMe().then((p) => {
@@ -235,6 +239,21 @@ function RunHomeTab({ selectedType, setSelectedType, selectedActivity, setSelect
           <RunOptions onlyBest={!advanced} />
         </>
       )}
+
+      {selectedActivity === 'run' && (
+        <Pressable onPress={() => setShowIntervals(true)} style={styles.intervalBtn}>
+          <Ionicons name="pulse" size={20} color={colors.brand.blueLight} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.settingName}>Guided intervals</Text>
+            <Text style={styles.settingDesc}>Your phone buzzes when to speed up and slow down</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.text.muted} />
+        </Pressable>
+      )}
+      <IntervalPicker
+        visible={showIntervals} onClose={() => setShowIntervals(false)}
+        onStart={(w) => { setShowIntervals(false); useStore.setState({ intervalPlan: flatten(w), runPlan: null }); setSelectedType('interval'); beginIntervals(); }}
+      />
 
       {problem && (
         <View style={styles.problem}>
@@ -902,6 +921,7 @@ const styles = StyleSheet.create({
   activityBtnTextActive: { color: '#fff' },
 
   // Start Card
+  intervalBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.bg.card, marginBottom: spacing.xl },
   startCard: { height: 300, borderRadius: radius.xl, overflow: 'hidden', marginBottom: spacing.xl, justifyContent: 'flex-end', backgroundColor: '#16181D' },
   startShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 150 },
   startBtn: {

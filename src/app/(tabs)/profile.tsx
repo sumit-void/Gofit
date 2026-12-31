@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TextInput, Switch,
+  View, Text, ScrollView, StyleSheet, TextInput, Switch, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { Button, Card, Pressable, ProgressRing, Sheet } from '../../components/ui';
 import { calcBMI, getBMICategory, calcBMR, calcTDEE, calc1RM, parseNum } from '../../lib/calculators';
+import { native } from '../../native';
+import { CloudCard } from '../../components/profile/CloudCard';
+import { ReminderSettings } from '../../components/profile/ReminderSettings';
+import { UpdateCard } from '../../components/profile/UpdateCard';
 import { exportBackup, pickBackup } from '../../lib/backup';
 import { dayKey, relativeDay } from '../../lib/dates';
 import { confirm, toast } from '../../lib/feedback';
@@ -21,6 +25,11 @@ export default function ProfileScreen() {
   const runningPRs = useStore((s) => s.runningPRs);
   const settings = useStore((s) => s.runSettings);
   const updateSettings = useStore((s) => s.updateRunSettings);
+  const prefs = useStore((s) => s.prefs);
+  const updatePrefs = useStore((s) => s.updatePrefs);
+  const [showReminders, setShowReminders] = useState(false);
+  const [island, setIsland] = useState<boolean | null>(null);
+  useFocusEffect(useCallback(() => { setIsland(native?.canShowIsland() ?? null); }, []));
   const workouts = useStore((s) => s.workouts);
   const runs = useStore((s) => s.runs);
   const streak = useStore((s) => s.streak);
@@ -252,9 +261,33 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      <Text style={[styles.sectionTitle, { marginTop: spacing.xxl }]}>Your data</Text>
+      <View style={{ marginTop: spacing.md }}>
+        <LinkRow icon="walk" label="Steps" hint={prefs.steps ? 'Counting all day' : 'Off'} onPress={() => router.push('/steps')} />
+        <LinkRow icon="trending-up" label="Progress charts" onPress={() => router.push('/progress')} />
+        <LinkRow icon="notifications" label="Reminders" hint={prefs.reminders === 'on' ? 'On' : prefs.reminders === 'learning' ? 'Learning' : 'Off'} onPress={() => setShowReminders(true)} />
+        {island === false && <LinkRow icon="ellipse" label="Show in Now Bar" hint="Off" onPress={() => native?.openIslandSettings()} />}
+      </View>
+      {Platform.OS === 'android' && (
+        <Card style={{ marginTop: spacing.md }}>
+          <Text style={styles.appLabel}>Widget style</Text>
+          <Text style={styles.appDesc}>Hold an empty spot on your home screen to add GoFit widgets.</Text>
+          <View style={[styles.chipRow, { marginTop: spacing.md, marginBottom: 0 }]}>
+            {([['dark', 'Dark'], ['light', 'Light'], ['clear', 'See-through']] as const).map(([key, label]) => (
+              <Pressable key={key} haptic="select" onPress={() => updatePrefs({ widgetStyle: key })} style={[styles.chip, prefs.widgetStyle === key && styles.chipActive]}>
+                <Text style={[styles.chipText, prefs.widgetStyle === key && styles.chipTextActive]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Card>
+      )}
+
+      <Text style={[styles.sectionTitle, { marginTop: spacing.xxl }]}>Updates</Text>
+      <UpdateCard />
+
+      <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>Your data</Text>
+      <CloudCard />
       <Card>
-        <Text style={styles.appDesc}>Everything is stored on this phone. Save a backup before you change phones or uninstall.</Text>
+        <Text style={styles.appDesc}>Or keep a copy yourself. Save a backup file before you uninstall.</Text>
         <View style={styles.backupRow}>
           <Button title="Back up" variant="secondary" style={{ flex: 1 }} onPress={() => exportBackup().catch(() => toast('Couldn\'t create the backup'))} />
           <Button title="Restore" variant="secondary" style={{ flex: 1 }} onPress={restore} />
@@ -272,6 +305,8 @@ export default function ProfileScreen() {
       </Pressable>
 
       <View style={{ height: 90 }} />
+
+      <Sheet visible={showReminders} onClose={() => setShowReminders(false)} title="Reminders"><ReminderSettings /></Sheet>
 
       {/* Edit Profile Modal */}
       <EditProfileModal
@@ -300,6 +335,17 @@ export default function ProfileScreen() {
       {/* Body Measurements Modal */}
       <BodyMeasurementsModal visible={showMeasurements} onClose={() => setShowMeasurements(false)} />
     </ScrollView>
+  );
+}
+
+function LinkRow({ icon, label, hint, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; hint?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.linkRow}>
+      <Ionicons name={icon} size={20} color={colors.accent.greenLight} />
+      <Text style={[styles.appLabel, { flex: 1 }]}>{label}</Text>
+      {hint && <Text style={styles.appDesc}>{hint}</Text>}
+      <Ionicons name="chevron-forward" size={16} color={colors.text.muted} />
+    </Pressable>
   );
 }
 
@@ -691,6 +737,7 @@ const styles = StyleSheet.create({
   weightDate: { fontSize: fontSize.sm, color: colors.text.muted },
   weightValue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: colors.text.primary },
   backupRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: 56, paddingHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.bg.card, marginBottom: spacing.sm },
   weightRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   appCard: { flexDirection: 'row', alignItems: 'center' },
   appLabel: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: colors.text.primary },
