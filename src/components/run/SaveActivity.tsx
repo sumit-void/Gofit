@@ -16,12 +16,15 @@ const EFFORT_LABELS = ['Very easy', 'Easy', 'Light', 'Moderate', 'Steady', 'Chal
 export function SaveActivity({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const run = useStore((s) => s.activeRun)!;
+  const held = useStore((s) => s.rideHeld);
+  const swapRide = useStore((s) => s.swapRide);
   const completeRun = useStore((s) => s.completeRun);
   const discardRun = useStore((s) => s.discardRun);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [effort, setEffort] = useState<number | null>(null);
   const placeholder = defaultTitle(run.startTime, run.activityType);
+  const extra = held ? held.distance - run.distance : 0;
   const noun = activityNoun(run.activityType).toLowerCase();
 
   const save = () => {
@@ -62,6 +65,15 @@ export function SaveActivity({ onBack }: { onBack: () => void }) {
           <Text style={styles.short}>Almost no distance was recorded. You may want to discard this one.</Text>
         )}
 
+        {Math.abs(extra) >= 0.05 && (
+          <View style={styles.ride}>
+            <Text style={styles.rideText}>{extra > 0
+              ? `${extra.toFixed(2)} km looked like a vehicle, so it isn't counted.`
+              : `${(-extra).toFixed(2)} km that looked like a vehicle is counted.`}</Text>
+            <Pressable onPress={swapRide} style={styles.rideBtn}><Text style={styles.rideLink}>{extra > 0 ? 'That was me, count it' : 'Leave it out'}</Text></Pressable>
+          </View>
+        )}
+
         <Text style={styles.label}>Title</Text>
         <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder={placeholder} placeholderTextColor={colors.text.muted} />
 
@@ -96,6 +108,10 @@ export function SaveActivity({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  ride: { marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: 'rgba(245,158,11,0.14)' },
+  rideText: { color: colors.text.primary, fontSize: fontSize.md, lineHeight: 21 },
+  rideBtn: { height: 44, justifyContent: 'center' },
+  rideLink: { color: colors.brand.blueLight, fontSize: fontSize.md, fontWeight: fontWeight.semibold },
   root: { flex: 1, backgroundColor: colors.bg.primary },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: spacing.sm },
   backText: { color: colors.brand.blueLight, fontSize: fontSize.md, fontWeight: fontWeight.medium },

@@ -52,7 +52,10 @@ export function handleFix(fix: GpsFix) {
     haptics.celebrate();
     speak(`Goal reached. ${after.goalKm} kilometers. Great work.`);
   }
-  if (!before.isAutoPaused && after.isAutoPaused) {
+  if (!before.inVehicle && after.inVehicle) {
+    haptics.pause();
+    speak('Looks like you\'re in a vehicle. Recording is paused.');
+  } else if (!before.isAutoPaused && after.isAutoPaused) {
     haptics.pause();
     speak('Auto paused');
   } else if (before.isAutoPaused && !after.isAutoPaused) {

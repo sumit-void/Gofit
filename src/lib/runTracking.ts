@@ -1,6 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { native } from '../native';
 import { handleFix } from './runCues';
 import { useStore } from './store';
 
@@ -18,7 +19,7 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   if (!error) data.locations.forEach(onLocation);
 });
 
-export async function prepareTracking(): Promise<TrackingProblem | null> {
+export async function prepareTracking(onFoot = true): Promise<TrackingProblem | null> {
   const permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) return 'denied';
   if (permission.android?.accuracy === 'coarse') return 'approximate';
@@ -32,10 +33,15 @@ export async function prepareTracking(): Promise<TrackingProblem | null> {
   if (Platform.OS === 'android' && Platform.Version >= 33) {
     await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS');
   }
+  // Footsteps are how a run is told apart from a train. Saying no only makes that check weaker.
+  if (native && onFoot && Platform.OS === 'android' && Platform.Version >= 29 && useStore.getState().runSettings.rideCheck) {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION);
+  }
   return null;
 }
 
 export async function startTracking(): Promise<void> {
+  try { native?.startMotion(); } catch { /* the speed check still works */ }
   if (watcher || (await Location.hasStartedLocationUpdatesAsync(TASK))) return;
   const options = { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 };
   try {
@@ -56,6 +62,7 @@ export async function startTracking(): Promise<void> {
 }
 
 export async function stopTracking(): Promise<void> {
+  native?.stopMotion();
   watcher?.remove();
   watcher = null;
   useStore.setState({ gpsAccuracy: null });

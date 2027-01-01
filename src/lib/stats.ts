@@ -1,4 +1,5 @@
 import { bestEffort } from './runEngine';
+import { humanlyPossible } from './records';
 import { dayKey, shiftDay, weekStartKey } from './dates';
 import {
   DayStreak, PersonalRecord, PRDistance, RunAchievement, RunningPR, RunSession, Workout,
@@ -36,13 +37,13 @@ export function computeRunningPRs(runs: RunSession[]): RunningPR[] {
     let best: RunningPR | null = null;
     for (const r of list) {
       const time = (r.bestEfforts ?? computeEfforts(r))?.[key];
-      if (time && (!best || time < best.time)) {
+      if (time && humanlyPossible(km, time) && (!best || time < best.time)) {
         best = { distance: key, distanceKm: km, time, pace: time / 60 / km, date: r.date, runId: r.id };
       }
     }
     if (best) prs.push(best);
   }
-  const longest = list.reduce<RunSession | null>((m, r) => (r.distance > (m?.distance ?? 0) ? r : m), null);
+  const longest = list.filter((r) => humanlyPossible(r.distance, r.activeDuration || r.duration)).reduce<RunSession | null>((m, r) => (r.distance > (m?.distance ?? 0) ? r : m), null);
   if (longest) {
     prs.push({
       distance: 'longest', distanceKm: longest.distance, time: longest.activeDuration || longest.duration,
@@ -98,10 +99,11 @@ export function computeStreak(dates: string[], today: string = dayKey()): DayStr
 export function computeAchievements(
   list: RunAchievement[], allRuns: RunSession[], streak: DayStreak,
 ): RunAchievement[] {
-  const runs = onlyRuns(allRuns);
+  const runs = onlyRuns(allRuns).filter((r) => humanlyPossible(r.distance, r.activeDuration || r.duration));
   const total = runs.reduce((s, r) => s + r.distance, 0);
   const longest = Math.max(0, ...runs.map((r) => r.distance));
-  const fastestKm = Math.min(Infinity, ...runs.map((r) => (r.bestEfforts ?? computeEfforts(r))?.['1km'] ?? Infinity)) / 60;
+  const kms = runs.map((r) => (r.bestEfforts ?? computeEfforts(r))?.['1km'] ?? Infinity);
+  const fastestKm = Math.min(Infinity, ...kms.filter((t) => humanlyPossible(1, t))) / 60;
   const hours = runs.map((r) => new Date(r.startTime).getHours());
 
   const progressFor = (id: string): number => {

@@ -53,6 +53,10 @@ class GoFitNativeModule : Module() {
       WorkoutService.stop(context)
     }
 
+    Function("startMotion") { Motion.start(context) }
+    Function("stopMotion") { Motion.stop() }
+    Function("stepsAt") { ms: Double -> Motion.stepsAt(ms.toLong()) }
+
     Function("setIsland") { on: Boolean -> Island.setEnabled(context, on) }
     Function("canFloat") { Island.allowed(context) }
     Function("openFloatSettings") {

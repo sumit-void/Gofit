@@ -9,7 +9,9 @@ import {
 } from './types';
 import { dayKey } from './dates';
 import { adviseLift, RunPlan } from './coach';
-import { applyFix, GpsFix, packRoute, simplifyRoute, unpackRoute } from './runEngine';
+import { GpsFix, packRoute, simplifyRoute, unpackRoute } from './runEngine';
+import { newWatch, trackFix } from './ride';
+import { stepsAt } from './motion';
 import {
   computeAchievements, computeEfforts, computeGymPRs, computeRunningPRs, computeStreak,
 } from './stats';
@@ -22,6 +24,7 @@ const routeKey = (id: string) => `gofit_route_${id}`;
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastRunSave = 0;
+let rideWatch = newWatch();
 // If stored data exists but can't be read, saving would replace it with an empty app.
 let storageReadable = true;
 
@@ -32,6 +35,7 @@ function generateId(): string {
 const DEFAULT_RUN_SETTINGS: RunSettings = {
   autoPause: false,
   autoPauseSpeed: 1.0,
+  rideCheck: true,
   audioCues: false,
   haptics: true,
   mapTiles: true,
@@ -99,6 +103,8 @@ interface AppState {
   activeWorkout: Workout | null;
   runs: RunSession[];
   activeRun: RunSession | null;
+  /** The run with a suspected ride left in, until the run is saved. */
+  rideHeld: RunSession | null;
   meals: Record<string, MealEntry[]>;
   waterLog: Record<string, number>;
   customFoods: FoodItem[];
@@ -147,6 +153,8 @@ interface AppState {
 
   startRun: (runType?: RunType, activityType?: ActivityType, shoeId?: string) => void;
   ingestFix: (fix: GpsFix) => void;
+  /** Swaps to the version that counts (or leaves out) the suspected ride. */
+  swapRide: () => void;
   pauseRun: () => void;
   resumeRun: () => void;
   completeRun: (details?: Pick<RunSession, 'title' | 'notes' | 'perceivedEffort'>) => void;
@@ -235,6 +243,7 @@ export const useStore = create<AppState>((set, get) => ({
   activeWorkout: null,
   runs: [],
   activeRun: null,
+  rideHeld: null,
   meals: {},
   waterLog: {},
   customFoods: [],
@@ -457,44 +466,67 @@ export const useStore = create<AppState>((set, get) => ({
         goalPace: runPlan?.pace,
         intervals: get().intervalPlan ?? undefined,
       },
+      rideHeld: null,
       runPlan: null,
       intervalPlan: null,
     });
   },
 
   ingestFix: (fix) => {
-    const { activeRun, runSettings, profile } = get();
-    const next = activeRun && applyFix(activeRun, fix, {
+    const { activeRun, rideHeld, runSettings, profile } = get();
+    if (!activeRun) { set({ gpsAccuracy: fix.accuracy ?? null }); return; }
+    const step = trackFix(rideWatch, activeRun, rideHeld, fix, {
       autoPause: runSettings.autoPause,
       autoPauseSpeed: runSettings.autoPauseSpeed,
+      rideCheck: runSettings.rideCheck,
       weightKg: profile.currentWeight || 70,
-    });
-    set({ gpsAccuracy: fix.accuracy ?? null, ...(next !== activeRun ? { activeRun: next } : {}) });
-    if (next && next !== activeRun && Date.now() - lastRunSave > 10000) persistActiveRun(next);
+    }, stepsAt);
+    rideWatch = step.watch;
+    const changed = step.run !== activeRun || step.held !== rideHeld;
+    set({ gpsAccuracy: fix.accuracy ?? null, ...(changed ? { activeRun: step.run, rideHeld: step.held } : {}) });
+    if (changed && (step.event || Date.now() - lastRunSave > 10000)) persistActiveRun(step.run, step.held);
+  },
+
+  swapRide: () => {
+    const { activeRun, rideHeld } = get();
+    if (!activeRun || !rideHeld) return;
+    const next: RunSession = { ...rideHeld, rideOff: !activeRun.rideOff || undefined };
+    // Mid-run the other version would fall behind, so only the save screen can swap back.
+    const other = activeRun.status === 'paused' ? { ...activeRun, rideOff: undefined } : null;
+    rideWatch = newWatch();
+    set({ activeRun: next, rideHeld: other });
+    persistActiveRun(next, other);
   },
 
   pauseRun: () => {
-    const { activeRun } = get();
+    const { activeRun, rideHeld } = get();
     if (!activeRun || activeRun.status !== 'active') return;
-    const paused: RunSession = {
-      ...activeRun, status: 'paused',
-      lastPausedAt: activeRun.autoPausedAt ?? Date.now(),
-      autoPausedAt: undefined, isAutoPaused: false, currentSpeed: 0, currentPace: 0,
-    };
-    set({ activeRun: paused });
-    persistActiveRun(paused);
+    const now = Date.now();
+    const pause = (run: RunSession): RunSession => ({
+      ...run, status: 'paused',
+      lastPausedAt: run.autoPausedAt ?? now,
+      autoPausedAt: undefined, isAutoPaused: false, inVehicle: undefined, currentSpeed: 0, currentPace: 0,
+    });
+    const paused = pause(activeRun);
+    const held = rideHeld && pause(rideHeld);
+    set({ activeRun: paused, rideHeld: held });
+    persistActiveRun(paused, held);
   },
 
   resumeRun: () => {
-    const { activeRun } = get();
+    const { activeRun, rideHeld } = get();
     if (!activeRun?.lastPausedAt) return;
-    const resumed: RunSession = {
-      ...activeRun, status: 'active',
-      pausedTime: activeRun.pausedTime + (Date.now() - activeRun.lastPausedAt) / 1000,
+    const now = Date.now();
+    const resume = (run: RunSession): RunSession => ({
+      ...run, status: 'active',
+      pausedTime: run.pausedTime + (now - (run.lastPausedAt ?? now)) / 1000,
       lastPausedAt: undefined, needsAnchor: true,
-    };
-    set({ activeRun: resumed });
-    persistActiveRun(resumed);
+    });
+    const resumed = resume(activeRun);
+    const held = rideHeld && resume(rideHeld);
+    rideWatch = newWatch();
+    set({ activeRun: resumed, rideHeld: held });
+    persistActiveRun(resumed, held);
   },
 
   completeRun: (details) => {
@@ -513,7 +545,7 @@ export const useStore = create<AppState>((set, get) => ({
       splits.push({ km: splits.length + 1, duration, pace: duration / 60 / rest, distance: rest });
     }
 
-    const { lastPausedAt, autoPausedAt, isAutoPaused, lastMovedAt, needsAnchor, altSmooth, altRef, ...kept } = activeRun;
+    const { lastPausedAt, autoPausedAt, isAutoPaused, lastMovedAt, needsAnchor, altSmooth, altRef, inVehicle, rideOff, ...kept } = activeRun;
     const completed: RunSession = {
       ...kept, ...details,
       status: 'completed',
@@ -530,6 +562,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       runs: [completed, ...runs],
       activeRun: null,
+      rideHeld: null,
       shoes: shoes.map((sh) => sh.id === completed.shoeId
         ? { ...sh, totalDistance: sh.totalDistance + distance, totalRuns: sh.totalRuns + 1 } : sh),
     });
@@ -553,7 +586,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   discardRun: () => {
-    set({ activeRun: null });
+    set({ activeRun: null, rideHeld: null });
     AsyncStorage.removeItem(ACTIVE_RUN_KEY).catch(() => {});
   },
 
@@ -847,7 +880,7 @@ export const useStore = create<AppState>((set, get) => ({
         waterEntries: data.waterEntries ?? {},
         activeWorkout: data.activeWorkout ?? null,
         runs: await loadRoutes(data.runs ?? []),
-        activeRun: await loadActiveRun(),
+        ...(await loadActiveRun()),
         steps: data.steps ?? {},
         prefs: { ...DEFAULT_PREFS, ...data.prefs, firstDay: data.prefs?.firstDay ?? firstDayOf(data) },
         deleted: data.deleted ?? {},
@@ -913,19 +946,22 @@ function pickSettings(saved?: Partial<RunSettings>): RunSettings {
   return merged;
 }
 
-function persistActiveRun(run: RunSession) {
+function persistActiveRun(run: RunSession, held: RunSession | null) {
   lastRunSave = Date.now();
-  AsyncStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify({ savedAt: lastRunSave, run })).catch(() => {});
+  AsyncStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify({ savedAt: lastRunSave, run, held })).catch(() => {});
 }
 
-async function loadActiveRun(): Promise<RunSession | null> {
+async function loadActiveRun(): Promise<Pick<AppState, 'activeRun' | 'rideHeld'>> {
   try {
     const raw = await AsyncStorage.getItem(ACTIVE_RUN_KEY);
-    if (!raw) return null;
-    const { savedAt, run } = JSON.parse(raw) as { savedAt: number; run: RunSession };
-    return { ...run, status: 'paused', lastPausedAt: run.lastPausedAt ?? run.autoPausedAt ?? savedAt, autoPausedAt: undefined, isAutoPaused: false };
+    if (!raw) return { activeRun: null, rideHeld: null };
+    const { savedAt, run, held } = JSON.parse(raw) as { savedAt: number; run: RunSession; held?: RunSession | null };
+    const paused = (r: RunSession): RunSession => ({
+      ...r, status: 'paused', lastPausedAt: r.lastPausedAt ?? r.autoPausedAt ?? savedAt, autoPausedAt: undefined, isAutoPaused: false, inVehicle: undefined,
+    });
+    return { activeRun: paused(run), rideHeld: held ? paused(held) : null };
   } catch {
-    return null;
+    return { activeRun: null, rideHeld: null };
   }
 }
 

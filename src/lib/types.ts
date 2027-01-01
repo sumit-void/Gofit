@@ -186,6 +186,10 @@ export interface RunSession {
   autoPausedAt?: number;
   lastMovedAt?: number;
   needsAnchor?: boolean;
+  /** Paused because the movement looks like a vehicle. */
+  inVehicle?: boolean;
+  /** The user said they really are running, so stop checking. */
+  rideOff?: boolean;
   altSmooth?: number;
   altRef?: number;
   /** What the coach asked for. */
@@ -200,6 +204,7 @@ export interface RunSession {
 export interface RunSettings {
   autoPause: boolean;
   autoPauseSpeed: number;
+  rideCheck: boolean;
   audioCues: boolean;
   haptics: boolean;
   mapTiles: boolean;

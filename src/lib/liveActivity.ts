@@ -7,6 +7,7 @@ function onAction(id: string) {
   const s = useStore.getState();
   if (id === 'pause') { haptics.pause(); s.pauseRun(); }
   if (id === 'resume') { haptics.resume(); s.resumeRun(); }
+  if (id === 'stillRunning') { haptics.resume(); s.swapRide(); }
   if (id === 'skipRest' || id === 'restDone') useStore.setState({ restEndsAt: null });
   if (id === 'setDone' && s.activeWorkout) {
     const next = nextSet(s.activeWorkout);

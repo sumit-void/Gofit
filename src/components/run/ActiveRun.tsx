@@ -21,6 +21,7 @@ export function ActiveRun() {
   const { width } = useWindowDimensions();
   const run = useStore((s) => s.activeRun)!;
   const accuracy = useStore((s) => s.gpsAccuracy);
+  const swapRide = useStore((s) => s.swapRide);
   const pauseRun = useStore((s) => s.pauseRun);
   const resumeRun = useStore((s) => s.resumeRun);
   const [now, setNow] = useState(Date.now());
@@ -41,7 +42,7 @@ export function ActiveRun() {
   const isRide = run.activityType === 'bike';
   const hasFix = accuracy !== null && accuracy <= MAX_ACCURACY_M;
   const kmDone = run.distance - run.splits.length;
-  const status = paused ? 'Paused' : run.isAutoPaused ? 'Auto-paused' : !hasFix ? 'Searching for GPS' : 'Recording';
+  const status = paused ? 'Paused' : run.inVehicle ? 'In a vehicle?' : run.isAutoPaused ? 'Auto-paused' : !hasFix ? 'Searching for GPS' : 'Recording';
   const statusColor = paused || run.isAutoPaused || !hasFix ? colors.status.warning : colors.accent.green;
 
   const interval = run.intervals ? intervalAt(run.intervals, elapsed) : null;
@@ -77,6 +78,16 @@ export function ActiveRun() {
       {explore && <MapExplorer route={run.route} live onClose={() => setExplore(false)} />}
 
       <View style={[styles.panel, { paddingBottom: insets.bottom + spacing.lg }]}>
+        {run.inVehicle && (
+          <View style={styles.ride}>
+            <Ionicons name="train" size={24} color={colors.status.warning} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rideTitle}>Looks like you're in a vehicle</Text>
+              <Text style={styles.rideText}>Paused. I'll carry on when you're {isRide ? 'riding' : 'on foot'} again.</Text>
+              <Pressable onPress={() => { haptics.resume(); swapRide(); }} style={styles.rideBtn}><Text style={styles.rideBtnText}>{isRide ? 'I\'m still riding' : 'No, I\'m on foot'}</Text></Pressable>
+            </View>
+          </View>
+        )}
         <Text style={styles.time}>{formatDuration(elapsed)}</Text>
         <View style={styles.row}>
           <Metric big value={run.distance.toFixed(2)} label="Distance (km)" />
@@ -152,6 +163,11 @@ function Metric({ value, label, big }: { value: string; label: string; big?: boo
 }
 
 const styles = StyleSheet.create({
+  ride: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: 'rgba(245,158,11,0.14)', marginBottom: spacing.md },
+  rideTitle: { color: colors.text.primary, fontSize: fontSize.md, fontWeight: fontWeight.bold },
+  rideText: { color: colors.text.secondary, fontSize: fontSize.sm, marginTop: 2 },
+  rideBtn: { alignSelf: 'flex-start', marginTop: spacing.md, paddingHorizontal: spacing.lg, height: 44, borderRadius: radius.full, backgroundColor: colors.bg.elevated, justifyContent: 'center' },
+  rideBtnText: { color: colors.text.primary, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
   root: { flex: 1, backgroundColor: colors.bg.primary },
   map: { flex: 1, backgroundColor: '#16181D' },
   noMap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },

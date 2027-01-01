@@ -54,7 +54,7 @@ export default function RunScreen() {
   const handleStart = useCallback(async () => {
     if (starting) return;
     setStarting(true);
-    const found = await prepareTracking().catch(() => 'services-off' as const);
+    const found = await prepareTracking(selectedActivity !== 'bike').catch(() => 'services-off' as const);
     setStarting(false);
     setProblem(found);
     if (found) { haptics.error(); return; }
@@ -813,6 +813,10 @@ function SettingsTab() {
       <SettingSwitch
         title="Auto-pause" desc="Stop the clock when you stop moving" value={settings.autoPause}
         onChange={(v) => update({ autoPause: v })}
+      />
+      <SettingSwitch
+        title="Vehicle check" desc="Pause when you seem to be on a train, bus or scooter. Uses your footsteps and speed." value={settings.rideCheck}
+        onChange={(v) => update({ rideCheck: v })}
       />
       <SettingSwitch
         title="Advanced mode" desc="Show every stat and option across the app" value={settings.advanced}

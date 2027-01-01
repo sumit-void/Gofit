@@ -50,6 +50,8 @@ It works offline and needs no account. Your data stays on your phone unless you 
 **Running**
 - Records with the screen off, with live map, splits, pace and climb
 - Auto-pause, voice updates and vibration every kilometre
+- **Knows a run from a ride.** Footsteps and speed together spot a train, bus or scooter, pause the run and leave that part out. One tap undoes a wrong guess
+- Records faster than any human has run are never counted
 - Finds your best 1K, 5K and 10K inside longer runs
 - Pan, zoom and colour any route by pace
 - Guided intervals that buzz at every change, from presets or your own
@@ -89,6 +91,7 @@ It won't set a calorie deficit for anyone under 18 or already underweight. GoFit
 - **Two phones, one history.** Cloud backup [merges by entry](src/lib/merge.ts) instead of overwriting, and remembers deletions so removed items don't return.
 - **Updates are verified.** The app only installs a release whose SHA-256 matches the one GitHub publishes, and Android rejects any APK not signed with the same key.
 - **Android's live-update rule changed.** Android 16.0 only promotes a colorized notification and later releases refuse one. Native tests check both against the real framework code.
+- **Ride detection that forgives itself.** [`ride.ts`](src/lib/ride.ts) is a pure function over GPS fixes and the phone's step counter. It rewinds to where the ride began, and keeps the untouched version until you save. Tests play whole journeys through it: crawling trains, station stops, metro tunnels, sprinters, late sensors.
 - **A small native module.** [`modules/gofit-native`](modules/gofit-native) covers what no library did: live notifications, the Recording API for steps, installs and Drive sign-in.
 - **Derived, not stored.** Streaks, records and badges are computed from history, so deleting a run always leaves them correct.
 

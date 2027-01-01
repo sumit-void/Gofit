@@ -21,6 +21,11 @@ interface GoFitNativeModule {
   showGym(state: LiveState, restEndsAt: number, buzz: boolean): void;
   hideRun(): void;
   hideGym(): void;
+  /** Starts reading footsteps. False without the sensor or permission. */
+  startMotion(): boolean;
+  stopMotion(): void;
+  /** Total steps at a moment, or -1 when unknown. */
+  stepsAt(ms: number): number;
   setIsland(on: boolean): void;
   canFloat(): boolean;
   openFloatSettings(): void;
