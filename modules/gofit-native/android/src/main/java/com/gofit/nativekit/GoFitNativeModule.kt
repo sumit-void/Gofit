@@ -1,10 +1,12 @@
 package com.gofit.nativekit
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
@@ -15,17 +17,20 @@ import com.google.android.gms.tasks.Tasks
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 
 private const val DRIVE_REQUEST = 7311
+private const val SPEECH_REQUEST = 7312
 private const val DRIVE_APP_FOLDER = "https://www.googleapis.com/auth/drive.appdata"
 
 class GoFitNativeModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private var pendingToken: Promise? = null
+  private var pendingSpeech: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("GoFitNative")
@@ -129,7 +134,35 @@ class GoFitNativeModule : Module() {
       Unit
     }
 
+    // The phone's own speech window does the listening, so GoFit never needs the microphone permission.
+    AsyncFunction("listen") { prompt: String, language: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+      pendingSpeech?.resolve(null)
+      pendingSpeech = promise
+      val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+      try {
+        activity.startActivityForResult(intent, SPEECH_REQUEST)
+      } catch (e: ActivityNotFoundException) {
+        pendingSpeech = null
+        promise.reject(CodedException("ERR_NO_SPEECH", "No speech app on this phone", e))
+      }
+    }.runOnQueue(Queues.MAIN)
+
     OnActivityResult { _, result ->
+      if (result.requestCode == SPEECH_REQUEST) {
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        pendingSpeech?.resolve(if (result.resultCode == Activity.RESULT_OK) heard else null)
+        pendingSpeech = null
+        return@OnActivityResult
+      }
       if (result.requestCode != DRIVE_REQUEST) return@OnActivityResult
       val promise = pendingToken ?: return@OnActivityResult
       pendingToken = null

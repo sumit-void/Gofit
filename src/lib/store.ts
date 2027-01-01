@@ -89,6 +89,8 @@ interface AppState {
   runPlan: RunPlan | null;
   intervalPlan: IntervalStep[] | null;
   foodRequested: boolean;
+  /** A day picked on the food calendar, for the Food tab to open. */
+  foodDay: string | null;
   weightRequested: boolean;
 
   profile: UserProfile;
@@ -170,6 +172,9 @@ interface AppState {
   deleteIntervalWorkout: (id: string) => void;
 
   addMealEntry: (entry: Omit<MealEntry, 'id'>) => void;
+  /** Logs a whole plate at once and returns the new ids, for undo. */
+  addMeals: (entries: Omit<MealEntry, 'id'>[]) => string[];
+  updateMealEntry: (date: string, id: string, changes: Partial<MealEntry>) => void;
   removeMealEntry: (date: string, id: string) => void;
   addWater: (ml: number, date?: string) => void;
   addCustomFood: (food: FoodItem) => void;
@@ -222,6 +227,7 @@ export const useStore = create<AppState>((set, get) => ({
   runPlan: null,
   intervalPlan: null,
   foodRequested: false,
+  foodDay: null,
   weightRequested: false,
   profile: defaultProfile,
   workouts: [],
@@ -670,6 +676,22 @@ export const useStore = create<AppState>((set, get) => ({
       const dayMeals = s.meals[entry.date] || [];
       return { meals: { ...s.meals, [entry.date]: [...dayMeals, full] } };
     });
+    get().saveData();
+  },
+
+  addMeals: (entries) => {
+    const added = entries.map((e) => ({ ...e, id: generateId() }));
+    set((s) => {
+      const meals = { ...s.meals };
+      for (const e of added) meals[e.date] = [...(meals[e.date] ?? []), e];
+      return { meals };
+    });
+    get().saveData();
+    return added.map((e) => e.id);
+  },
+
+  updateMealEntry: (date, id, changes) => {
+    set((s) => ({ meals: { ...s.meals, [date]: (s.meals[date] ?? []).map((m) => (m.id === id ? { ...m, ...changes, id } : m)) } }));
     get().saveData();
   },
 

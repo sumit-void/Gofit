@@ -31,6 +31,13 @@ It works offline and needs no account. Your data stays on your phone unless you 
 
 ## What it does
 
+**Food**
+- Say, type or snap a meal. "Do roti aur ek katori dal" is understood on the phone, with no internet
+- Plate photos and unusual dishes are estimated by Gemini with your own free key, kept encrypted on the phone and out of backups
+- Check and adjust every amount before it is saved
+- A calendar of your days, and a food persona built from your last 30
+- Diet and allergy warnings based on usual recipes
+
 **Coach**
 - Holds you to a promise: your days, your time, your reason, in a friendly or tough voice
 - Counts promises kept in a row, where rest days and sick days never break the row

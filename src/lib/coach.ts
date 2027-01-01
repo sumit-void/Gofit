@@ -273,7 +273,7 @@ export function fitsDiet(food: FoodItem, diet: UserProfile['diet']): boolean {
 
 export interface FoodNudge { text: string; food?: FoodItem; servings?: number }
 
-export function adviseFood(p: UserProfile, eaten: { kcal: number; protein: number }, foods: FoodItem[], hour: number): FoodNudge {
+export function adviseFood(p: UserProfile, eaten: { kcal: number; protein: number }, foods: FoodItem[], hour: number, allow?: (f: FoodItem) => boolean): FoodNudge {
   const kcalLeft = p.calorieTarget - eaten.kcal;
   const proteinLeft = p.proteinTarget - eaten.protein;
   if (eaten.kcal === 0) return { text: hour < 11 ? 'Log breakfast and I\'ll plan the rest of your day around it.' : 'Nothing logged yet. Add what you\'ve eaten and I\'ll balance the rest.' };
@@ -283,7 +283,7 @@ export function adviseFood(p: UserProfile, eaten: { kcal: number; protein: numbe
   const mealsLeft = hour < 11 ? 3 : hour < 16 ? 2 : 1;
   const want = Math.min(35, proteinLeft / mealsLeft);
   const pick = foods
-    .filter((f) => fitsDiet(f, p.diet) && f.protein >= 5 && f.calories > 0 && !/powder|isolate|bar|whey|shake/i.test(f.name))
+    .filter((f) => (allow ? allow(f) : fitsDiet(f, p.diet)) && f.protein >= 5 && f.calories > 0 && !/powder|isolate|bar|whey|shake/i.test(f.name))
     .map((food) => ({ food, servings: Math.min(2, Math.max(1, Math.round((want / food.protein) * 2) / 2)) }))
     .filter(({ food, servings }) => food.calories * servings <= Math.max(200, kcalLeft / mealsLeft + 100))
     .sort((a, b) => Math.abs(want - a.food.protein * a.servings) - Math.abs(want - b.food.protein * b.servings)

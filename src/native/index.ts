@@ -29,6 +29,8 @@ interface GoFitNativeModule {
   openDeveloperSettings(): boolean;
   canShowIsland(): boolean | null;
   openIslandSettings(): void;
+  /** Opens the phone's speech window. Null when the user cancels. */
+  listen(prompt: string, language: string): Promise<string | null>;
   stepsAvailable(): boolean;
   subscribeSteps(): Promise<void>;
   unsubscribeSteps(): Promise<void>;

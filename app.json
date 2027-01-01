@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoFit",
     "slug": "gofit",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
       "bundleIdentifier": "com.gofit.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "GoFit needs your location to track runs and calculate distance.",
-        "NSCameraUsageDescription": "GoFit needs camera access to scan food barcodes."
+        "NSCameraUsageDescription": "GoFit uses the camera to scan packets and photograph your plate."
       }
     },
     "android": {
@@ -36,7 +36,7 @@
         "POST_NOTIFICATIONS",
         "ACTIVITY_RECOGNITION"
       ],
-      "versionCode": 4,
+      "versionCode": 5,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
@@ -61,7 +61,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "GoFit needs camera access to scan food barcodes.",
+          "cameraPermission": "GoFit uses the camera to scan packets and photograph your plate.",
           "recordAudioAndroid": false
         }
       ],
@@ -200,6 +200,15 @@
         }
       ],
       "./plugins/withReleaseSigning",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GoFit reads a photo of your plate when you choose one.",
+          "cameraPermission": "GoFit uses the camera to scan packets and photograph your plate.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

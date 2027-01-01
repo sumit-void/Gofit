@@ -226,6 +226,8 @@ export interface FoodItem {
   sodium?: number;
   isCustom?: boolean;
   category?: string;
+  /** Common allergens, when something better than the name told us. */
+  contains?: string[];
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -296,6 +298,8 @@ export interface UserProfile {
   focus?: 'run' | 'gym' | 'both';
   trainingDays?: number;
   diet?: 'veg' | 'egg' | 'all';
+  vegan?: boolean;
+  allergies?: string[];
   coachReady?: boolean;
   commitment?: Commitment;
   activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';

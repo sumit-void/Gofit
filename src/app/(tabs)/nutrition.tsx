@@ -9,26 +9,19 @@ import { useStore } from '../../lib/store';
 import { Button, Card, MacroBar, NumberInput, Pressable, ProgressRing, SearchBar, Sheet } from '../../components/ui';
 import { commonFoods, getFoodsByCategory, FOOD_CATEGORIES } from '../../data/foods';
 import { searchUSDA } from '../../lib/api/food';
-import { FoodItem, MealType } from '../../lib/types';
+import { FoodItem, MealEntry, MealType } from '../../lib/types';
 import { colors, spacing, fontSize, fontWeight, radius } from '../../lib/theme';
-import { adviseFood, fitsDiet } from '../../lib/coach';
+import { adviseFood } from '../../lib/coach';
 import { parseNum } from '../../lib/calculators';
-import { relativeDay, shiftDay, useToday } from '../../lib/dates';
+import { parseDay, relativeDay, shiftDay, useToday } from '../../lib/dates';
 import { toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
-import { format } from 'date-fns';
-
-const mealTypes: { key: MealType; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
-  { key: 'breakfast', label: 'Breakfast', icon: 'sunny', color: colors.status.warning },
-  { key: 'lunch', label: 'Lunch', icon: 'restaurant', color: colors.accent.green },
-  { key: 'dinner', label: 'Dinner', icon: 'moon', color: colors.brand.blue },
-  { key: 'snack', label: 'Snack', icon: 'cafe', color: '#8B5CF6' },
-];
-
-function mealForNow(): MealType {
-  const h = new Date().getHours();
-  return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snack' : 'dinner';
-}
+import { suitsMe } from '../../lib/foodFacts';
+import { MEALS, mealForNow } from '../../lib/meals';
+import { native } from '../../native';
+import { EditEntry } from '../../components/food/EditEntry';
+import { FoodPreferences } from '../../components/food/FoodPreferences';
+import { differenceInCalendarDays, format } from 'date-fns';
 
 export default function NutritionScreen() {
   const profile = useStore((s) => s.profile);
@@ -59,6 +52,16 @@ export default function NutritionScreen() {
     setAddingMeal(mealForNow());
   }, [requested]);
 
+  const foodDay = useStore((s) => s.foodDay);
+  useEffect(() => {
+    if (!foodDay) return;
+    useStore.setState({ foodDay: null });
+    setDaysBack(Math.max(0, differenceInCalendarDays(parseDay(today), parseDay(foodDay))));
+  }, [foodDay]);
+  const [editing, setEditing] = useState<MealEntry | null>(null);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const log = (mode: string) => router.push({ pathname: '/food/log', params: { mode, date: todayStr } });
+
   const totalCals = todayMeals.reduce((s, m) => s + m.foodItem.calories * m.servings, 0);
   const totalProtein = todayMeals.reduce((s, m) => s + m.foodItem.protein * m.servings, 0);
   const totalCarbs = todayMeals.reduce((s, m) => s + m.foodItem.carbs * m.servings, 0);
@@ -73,19 +76,19 @@ export default function NutritionScreen() {
   const remainingCarbs = Math.max(0, profile.carbTarget - totalCarbs);
   const remainingFat = Math.max(0, profile.fatTarget - totalFat);
 
-  const nudge = adviseFood(profile, { kcal: totalCals, protein: totalProtein }, commonFoods, daysBack ? 21 : new Date().getHours());
+  const nudge = adviseFood(profile, { kcal: totalCals, protein: totalProtein }, commonFoods, daysBack ? 21 : new Date().getHours(), (f) => suitsMe(f, profile));
 
   const mealSuggestions = useMemo(() => {
     if (remainingCals <= 0) return [];
     return commonFoods
-      .filter((f) => fitsDiet(f, profile.diet) && f.calories <= remainingCals && f.protein <= remainingProtein + 10 && f.carbs <= remainingCarbs + 20 && f.fat <= remainingFat + 10)
+      .filter((f) => suitsMe(f, profile) && f.calories <= remainingCals && f.protein <= remainingProtein + 10 && f.carbs <= remainingCarbs + 20 && f.fat <= remainingFat + 10)
       .sort((a, b) => {
         const aScore = (a.protein / Math.max(1, remainingProtein)) * 3 + (a.calories / Math.max(1, remainingCals));
         const bScore = (b.protein / Math.max(1, remainingProtein)) * 3 + (b.calories / Math.max(1, remainingCals));
         return bScore - aScore;
       })
       .slice(0, 5);
-  }, [remainingCals, remainingProtein, remainingCarbs, remainingFat, profile.diet]);
+  }, [remainingCals, remainingProtein, remainingCarbs, remainingFat, profile.diet, profile.vegan, profile.allergies]);
 
   const handleAddFood = (food: FoodItem, mealType: MealType, servings: number = 1) => {
     addMealEntry({
@@ -118,7 +121,11 @@ export default function NutritionScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.screenTitle}>Nutrition</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.screenTitle}>Food</Text>
+        <Pressable onPress={() => setShowPrefs(true)} style={styles.dayBtn} accessibilityLabel="What you eat"><Ionicons name="options" size={20} color={colors.text.primary} /></Pressable>
+        <Pressable onPress={() => router.push('/food/story')} style={styles.dayBtn} accessibilityLabel="Your food story"><Ionicons name="calendar" size={20} color={colors.text.primary} /></Pressable>
+      </View>
 
       <View style={styles.dayRow}>
         <Pressable haptic="select" onPress={() => setDaysBack(daysBack + 1)} style={styles.dayBtn} accessibilityLabel="Previous day">
@@ -132,6 +139,12 @@ export default function NutritionScreen() {
           <Ionicons name="chevron-forward" size={20} color={colors.text.primary} />
         </Pressable>
       </View>
+
+      <Pressable onPress={() => log('text')} style={styles.tell} accessibilityLabel="Tell me what you ate">
+        <Text style={styles.tellText}>What did you eat?</Text>
+        {!!native && <Pressable haptic="medium" onPress={() => log('voice')} style={styles.tellBtn} accessibilityLabel="Say what you ate"><Ionicons name="mic" size={22} color={colors.text.inverse} /></Pressable>}
+        <Pressable haptic="medium" onPress={() => log('photo')} style={styles.tellBtn} accessibilityLabel="Photograph your plate"><Ionicons name="camera" size={22} color={colors.text.inverse} /></Pressable>
+      </Pressable>
 
       {/* Daily Summary */}
       <Card style={styles.summaryCard}>
@@ -187,7 +200,7 @@ export default function NutritionScreen() {
       </View>
 
       {/* Meal Sections */}
-      {mealTypes.map(({ key, label, icon, color }) => {
+      {MEALS.map(({ key, label, icon, color }) => {
         const mealEntries = todayMeals.filter((m) => m.mealType === key);
         const mealCals = mealEntries.reduce((s, m) => s + m.foodItem.calories * m.servings, 0);
 
@@ -211,7 +224,7 @@ export default function NutritionScreen() {
 
             {mealEntries.map((entry) => (
               <View key={entry.id} style={styles.entryRow}>
-                <View style={styles.entryInfo}>
+                <Pressable onPress={() => setEditing(entry)} style={styles.entryInfo} accessibilityLabel={`Edit ${entry.foodItem.name}`}>
                   <Text style={styles.entryName}>{entry.foodItem.name}</Text>
                   <Text style={styles.entryMeta}>
                     {entry.servings !== 1 ? `${Math.round(entry.servings * 100) / 100}x ` : ''}
@@ -220,7 +233,7 @@ export default function NutritionScreen() {
                     C:{Math.round(entry.foodItem.carbs * entry.servings)}g{' '}
                     F:{Math.round(entry.foodItem.fat * entry.servings)}g
                   </Text>
-                </View>
+                </Pressable>
                 <Pressable onPress={() => remove(entry.id, entry.foodItem.name)} accessibilityLabel={`Remove ${entry.foodItem.name}`}>
                   <Ionicons name="close-circle" size={20} color={colors.text.muted} />
                 </Pressable>
@@ -306,6 +319,9 @@ export default function NutritionScreen() {
       )}
 
       <View style={{ height: 90 }} />
+
+      <EditEntry entry={editing} onClose={() => setEditing(null)} />
+      <FoodPreferences visible={showPrefs} onClose={() => setShowPrefs(false)} />
 
       {/* Food Search Modal */}
       {addingMeal && (
@@ -623,7 +639,7 @@ function ManualEntryModal({ visible, onClose, onSave }: {
           </View>
 
           <View style={styles.mealChips}>
-            {mealTypes.map((m) => (
+            {MEALS.map((m) => (
               <Pressable key={m.key} haptic="select" onPress={() => setMeal(m.key)} style={[styles.categoryChip, meal === m.key && styles.categoryChipActive]}>
                 <Text style={[styles.categoryText, meal === m.key && styles.categoryTextActive]}>{m.label}</Text>
               </Pressable>
@@ -635,9 +651,13 @@ function ManualEntryModal({ visible, onClose, onSave }: {
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  tell: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.bg.card, borderRadius: radius.xl, padding: spacing.sm, paddingLeft: spacing.lg, marginBottom: spacing.lg, borderWidth: 1, borderColor: colors.accent.green },
+  tellText: { flex: 1, color: colors.text.secondary, fontSize: fontSize.lg },
+  tellBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accent.green, alignItems: 'center', justifyContent: 'center' },
   container: { flex: 1, backgroundColor: colors.bg.primary },
   content: { padding: spacing.lg, paddingTop: 60 },
-  screenTitle: {
+  screenTitle: { flex: 1,
     fontSize: fontSize.xxxl,
     fontWeight: fontWeight.bold,
     color: colors.text.primary,

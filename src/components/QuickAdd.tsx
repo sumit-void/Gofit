@@ -27,7 +27,7 @@ export function QuickAdd() {
   const actions: Action[] = [
     { icon: 'footsteps', label: 'Start a run', hint: 'GPS, map and pace', color: colors.brand.blue, run: startRun },
     { icon: 'barbell', label: 'Start a workout', hint: 'Add exercises as you go', color: colors.accent.green, run: () => { startWorkout('Quick Workout'); router.navigate('/(tabs)/gym'); } },
-    { icon: 'restaurant', label: 'Log food', hint: 'Search 270+ foods', color: colors.status.warning, run: () => { useStore.setState({ foodRequested: true }); router.navigate('/(tabs)/nutrition'); } },
+    { icon: 'restaurant', label: 'Log food', hint: 'Say, snap or type it', color: colors.status.warning, run: () => router.push('/food/log') },
     { icon: 'barcode', label: 'Scan a packet', hint: 'Use your camera', color: '#F472B6', run: () => router.push('/food/barcode') },
     { icon: 'water', label: 'Glass of water', hint: '250 ml', color: colors.status.info, run: () => { addWater(250); toast('250 ml of water added'); } },
     { icon: 'scale', label: 'Log weight', hint: 'See your trend', color: '#A78BFA', run: () => { useStore.setState({ weightRequested: true }); router.navigate('/(tabs)/profile'); } },
