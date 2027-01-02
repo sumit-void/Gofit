@@ -3,7 +3,8 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { native } from '../native';
 import { mergeData } from './merge';
-import { Backup, ensureLoaded, useStore } from './store';
+import { ensureLoaded, useStore } from './store';
+import { cleanBackup } from './store/cleanBackup';
 
 const KEY = 'gofit_cloud';
 const FILE = 'gofit-backup.json';
@@ -59,10 +60,10 @@ async function sync(token: string): Promise<{ restored: boolean }> {
   const id = await findFile(token);
   let restored = false;
   if (id) {
-    const remote = (await (await call(token, `${API}/drive/v3/files/${id}?alt=media`)).json()) as Backup;
-    if (remote?.app === 'gofit') {
+    const remote = cleanBackup(await (await call(token, `${API}/drive/v3/files/${id}?alt=media`)).json());
+    if (remote) {
       const { activeRun, activeWorkout } = useStore.getState();
-      const local = useStore.getState().toBackup();
+      const local = await useStore.getState().toBackup();
       const empty = !local.data.runs.length && !local.data.workouts.length && !Object.keys(local.data.meals).length;
       // A freshly installed app has default settings; the saved ones should win.
       const merged = mergeData(empty ? { ...local.data, changedAt: 0 } : local.data, remote.data);
@@ -72,7 +73,7 @@ async function sync(token: string): Promise<{ restored: boolean }> {
       else return { restored: false };
     }
   }
-  await upload(token, id, JSON.stringify(useStore.getState().toBackup()));
+  await upload(token, id, JSON.stringify(await useStore.getState().toBackup()));
   useCloud.setState({ lastSync: Date.now() });
   return { restored };
 }

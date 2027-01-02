@@ -4,10 +4,11 @@ import * as Sharing from 'expo-sharing';
 import { dayKey } from './dates';
 import { toGpx } from './gpx';
 import { Backup, useStore } from './store';
+import { cleanBackup } from './store/cleanBackup';
 import { RunSession } from './types';
 
 export async function exportBackup(): Promise<void> {
-  await shareText(`gofit-backup-${dayKey()}.json`, JSON.stringify(useStore.getState().toBackup()), 'application/json', 'Save your GoFit backup');
+  await shareText(`gofit-backup-${dayKey()}.json`, JSON.stringify(await useStore.getState().toBackup()), 'application/json', 'Save your GoFit backup');
 }
 
 export const shareGpx = (run: RunSession) =>
@@ -25,7 +26,7 @@ async function shareText(name: string, text: string, mimeType: string, dialogTit
 export async function pickBackup(): Promise<Backup | null> {
   const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'application/octet-stream', 'text/plain'], copyToCacheDirectory: true });
   if (picked.canceled) return null;
-  const data = JSON.parse(await new File(picked.assets[0].uri).text()) as Backup;
-  if (data?.app !== 'gofit' || typeof data.data !== 'object' || !Array.isArray(data.data.runs)) throw new Error('not a backup');
-  return data;
+  const backup = cleanBackup(JSON.parse(await new File(picked.assets[0].uri).text()));
+  if (!backup) throw new Error('not a backup');
+  return backup;
 }

@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Toast } from '../components/ui';
 import { dayKey } from '../lib/dates';
+import { toast } from '../lib/feedback';
 import { setHapticsEnabled } from '../lib/haptics';
 import '../lib/runTracking';
 import { startCloud } from '../lib/cloud';
@@ -22,6 +23,11 @@ export default function RootLayout() {
   useEffect(() => {
     ensureLoaded().finally(() => setReady(true));
   }, []);
+
+  const saveFailed = useStore((s) => s.saveFailed);
+  useEffect(() => {
+    if (saveFailed) toast('Your phone is full, so GoFit can\'t save. Free up some space.');
+  }, [saveFailed]);
 
   useEffect(() => setHapticsEnabled(haptics), [haptics]);
   useEffect(() => {
