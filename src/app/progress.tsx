@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { format } from 'date-fns';
+import { format } from 'date-fns/format';
 import { useLocalSearchParams } from 'expo-router';
 import { Card, LineChart, Pressable, Screen } from '../components/ui';
 import { parseDay } from '../lib/dates';

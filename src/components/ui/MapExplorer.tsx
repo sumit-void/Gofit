@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, fitCamera, MapCanvas, MAX_ZOOM, MIN_ZOOM, project, TILE } from './MapCanvas';
 import { Pressable } from './Pressable';

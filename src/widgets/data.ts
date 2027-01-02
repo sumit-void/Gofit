@@ -1,8 +1,9 @@
-import { format } from 'date-fns';
+import { format } from 'date-fns/format';
 import { gymTemplates } from '../data/templates';
 import { formatDuration, formatPace } from '../lib/calculators';
 import { adviseLift, planToday } from '../lib/coach';
 import { dayKey, parseDay, relativeDay, shiftDay } from '../lib/dates';
+import { mealTotals } from '../lib/meals';
 import { moveMinutes } from '../lib/stats';
 import { useStore } from '../lib/store';
 import { RoutePoint } from '../lib/types';
@@ -29,7 +30,7 @@ export function widgetData(): WidgetData {
   const plan = planToday(s.profile, s.runs, s.workouts, templates, today);
   const gym = planToday({ ...s.profile, focus: 'gym', trainingDays: 7 }, [], s.workouts.filter((w) => w.date !== today), templates, today);
   const template = gym.type === 'gym' ? gym.template : templates[0];
-  const meals = s.meals[today] ?? [];
+  const eaten = mealTotals(s.meals[today] ?? []);
   const run = s.runs[0];
   return {
     style: s.prefs.widgetStyle,
@@ -43,9 +44,9 @@ export function widgetData(): WidgetData {
     week: Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6))
       .map((d) => ({ label: format(parseDay(d), 'EEEEE'), steps: s.steps[d]?.steps ?? 0, today: d === today })),
     moveMin: Math.round(moveMinutes(s.runs, s.workouts, today)),
-    kcal: Math.round(meals.reduce((t, m) => t + m.foodItem.calories * m.servings, 0)),
+    kcal: Math.round(eaten.calories),
     kcalGoal: s.profile.calorieTarget,
-    protein: Math.round(meals.reduce((t, m) => t + m.foodItem.protein * m.servings, 0)),
+    protein: Math.round(eaten.protein),
     proteinGoal: s.profile.proteinTarget,
     waterMl: s.waterLog[today] ?? 0,
     waterGoal: s.profile.waterTarget,

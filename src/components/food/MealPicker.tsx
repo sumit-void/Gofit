@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../ui';
 import { MEALS } from '../../lib/meals';
-import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';
+import { colors, fontSize, fontWeight, radius } from '../../lib/theme';
 import { MealType } from '../../lib/types';
 
 export function MealPicker({ value, onChange }: { value: MealType; onChange: (m: MealType) => void }) {

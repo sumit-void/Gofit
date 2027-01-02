@@ -1,6 +1,6 @@
 {
   "name": "gofit",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -42,7 +42,10 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
@@ -52,8 +55,18 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "lint": "eslint .",
+    "test": "vitest run",
+    "e2e:build": "expo export -p web --output-dir dist",
+    "e2e": "playwright test",
+    "check": "bash scripts/check.sh"
   },
   "private": true,
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.8"
+    },
+    "css-select": "^7.0.0"
+  }
 }

@@ -1,4 +1,4 @@
-import { differenceInCalendarDays } from 'date-fns';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
 import { dayKey, parseDay, shiftDay } from './dates';
 import { MealEntry, RunSession, WaterEntry, Workout } from './types';
 

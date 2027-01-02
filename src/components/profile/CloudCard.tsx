@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { formatDistanceToNow } from 'date-fns';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { formatDistanceToNow } from 'date-fns/formatDistanceToNow';
 import { Button, Card, Pressable } from '../ui';
 import { cloudSupported, deleteCloudData, signIn, signOut, syncNow, useCloud } from '../../lib/cloud';
 import { confirm, toast } from '../../lib/feedback';

@@ -87,7 +87,8 @@ It won't set a calorie deficit for anyone under 18 or already underweight. GoFit
 
 - **GPS filtering** ([`runEngine.ts`](src/lib/runEngine.ts)). Raw GPS adds distance while you stand still and invents hills. Fixes are checked for accuracy, plausible speed and drift, and tests replay noisy simulated runs to hold the error under 4%.
 - **Runs survive a locked phone.** Location comes from an Android foreground service, and a run in progress is saved as it goes, so a crash or restart can be resumed.
-- **Storage that scales.** Android can't read a stored value above about 2 MB, so routes are simplified (Douglas-Peucker), packed and stored one per key.
+- **Storage that lasts for years.** Android can't read back a stored value above 2 MB, which a year of meals comes close to. [`storage.ts`](src/lib/store/storage.ts) keeps one small part per month and writes only what changed, all or nothing. Logging a meal writes 85 KB instead of 1.1 MB. Tests cover five years of data, a full phone, a damaged part and the move from the old format.
+- **Nothing from outside is trusted.** Backup files are [checked field by field](src/lib/store/cleanBackup.ts) before they replace your data. What was audited, fixed and accepted is in [SECURITY.md](SECURITY.md).
 - **Two phones, one history.** Cloud backup [merges by entry](src/lib/merge.ts) instead of overwriting, and remembers deletions so removed items don't return.
 - **Updates are verified.** The app only installs a release whose SHA-256 matches the one GitHub publishes, and Android rejects any APK not signed with the same key.
 - **Android's live-update rule changed.** Android 16.0 only promotes a colorized notification and later releases refuse one. Native tests check both against the real framework code.
@@ -106,8 +107,11 @@ npx expo run:android        # full app; needs Android Studio
 ```
 
 ```bash
-npm test                    # coach, GPS and stats tests
+npm run check               # everything below, side by side
 npm run typecheck
+npm run lint
+npm test                    # coach, GPS, storage and backup tests
+npm run e2e:build && npm run e2e   # whole flows in a browser, with fake GPS and a fast clock
 npx expo prebuild --platform android && cd android
 ./gradlew :gofit-native:testDebugUnitTest   # island and live notification on Android 11, 16 and 17 (needs Java 17 and 21)
 ```
@@ -116,15 +120,19 @@ Online food search uses a shared demo key with low limits. For your own, get a f
 
 ## Built with
 
-Expo and React Native, TypeScript, Expo Router, Zustand, React Native SVG and Vitest.
+Expo and React Native, TypeScript, Expo Router, Zustand, React Native SVG, Vitest and Playwright.
 
 ```
 src/app          screens (file-based routes)
 src/components   UI kit, maps, run and coach components
-src/lib          coach, GPS engine, stats, storage
+src/lib          coach, GPS engine, stats
+src/lib/store    app data: one file per area, plus storage
 src/widgets      Android home-screen widgets
 modules          native Android module (Kotlin)
 tests            unit tests with simulated runs
+e2e              browser tests
+scripts          checks, and building and verifying the APK
+.claude/skills   step-by-step guides for Claude Code: check, build-apk, add-food, security-audit
 ```
 
 ## Roadmap

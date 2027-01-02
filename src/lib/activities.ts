@@ -1,4 +1,4 @@
-import type { Ionicons } from '@expo/vector-icons';
+import type Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from './theme';
 import { ActivityType, RunSession, RunType } from './types';
 

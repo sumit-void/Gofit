@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable } from '../ui';
 import { formatPace } from '../../lib/calculators';
 import { adviseRun, RunKind, RunPlan } from '../../lib/coach';

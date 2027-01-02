@@ -1,3 +1,4 @@
+import { mealTotals } from '../meals';
 import { computeAchievements, computeGymPRs, computeRunningPRs, computeStreak } from '../stats';
 import { generateId, removeFrom, today } from './helpers';
 import type { AppState, GetState, SetState } from './types';
@@ -71,7 +72,7 @@ export const profileActions = (set: SetState, get: GetState) => ({
           break;
         case 'calories': {
           const days = Object.keys(meals).filter((d) => d >= c.startDate && d <= c.endDate);
-          progress = days.reduce((s, d) => s + (meals[d] || []).reduce((ms, m) => ms + m.foodItem.calories * m.servings, 0), 0);
+          progress = days.reduce((s, d) => s + mealTotals(meals[d] ?? []).calories, 0);
           break;
         }
         case 'water': {

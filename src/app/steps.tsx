@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { format } from 'date-fns';
+import { format } from 'date-fns/format';
 import { Appear, Bar, BarChart, Button, Card, CountUp, Pressable, Screen } from '../components/ui';
 import { parseDay, relativeDay, shiftDay, useToday, weekStartKey } from '../lib/dates';
 import { confirm, toast } from '../lib/feedback';

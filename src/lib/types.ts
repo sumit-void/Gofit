@@ -246,16 +246,6 @@ export interface MealEntry {
   time: string;
 }
 
-export interface DailyNutrition {
-  date: string;
-  meals: MealEntry[];
-  waterMl: number;
-  totalCalories: number;
-  totalProtein: number;
-  totalCarbs: number;
-  totalFat: number;
-}
-
 export interface BodyMeasurement {
   id: string;
   date: string;
@@ -365,25 +355,6 @@ export interface WaterEntry {
   amount: number;
   time: string;
   date: string;
-}
-
-// --- Weekly Report ---
-export interface WeeklyReport {
-  weekStart: string;
-  weekEnd: string;
-  totalWorkouts: number;
-  totalRuns: number;
-  totalRunDistance: number;
-  totalRunTime: number;
-  totalCaloriesBurned: number;
-  totalCaloriesConsumed: number;
-  avgProtein: number;
-  avgCarbs: number;
-  avgFat: number;
-  avgWater: number;
-  newPRs: number;
-  streakDays: number;
-  weightChange: number | null;
 }
 
 // --- Steps ---

@@ -10,9 +10,16 @@ import java.security.MessageDigest
 object Updater {
   private fun folder(context: Context) = File(context.cacheDir, "updates").apply { mkdirs() }
 
+  private const val MAX_BYTES = 300L * 1024 * 1024
+
+  fun isTrusted(url: String): Boolean {
+    val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    return u.scheme == "https" && u.host == "github.com" && u.userInfo == null && (u.port == -1 || u.port == 443)
+  }
+
   /** Downloads over HTTPS and checks the SHA-256 published with the release before anything is installed. */
   fun download(context: Context, url: String, sha256: String, onProgress: (Double) -> Unit): File {
-    require(url.startsWith("https://")) { "Updates must use HTTPS" }
+    require(isTrusted(url)) { "Updates only come from GitHub" }
     folder(context).listFiles()?.forEach { it.delete() }
     val file = File(folder(context), "gofit-update.apk")
     val digest = MessageDigest.getInstance("SHA-256")
@@ -35,6 +42,7 @@ object Updater {
             output.write(buffer, 0, n)
             digest.update(buffer, 0, n)
             done += n
+            check(done <= MAX_BYTES) { "The download is too large" }
             if (total > 0 && done - lastReport > 256 * 1024) {
               lastReport = done
               onProgress(done.toDouble() / total)

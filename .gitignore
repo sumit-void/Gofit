@@ -49,3 +49,4 @@ credentials/
 
 # native module build output
 modules/*/android/build/
+e2e/.out/

@@ -90,6 +90,13 @@ describe('moving from version 1.5', () => {
     expect([s.runs.length, s.workouts.length, s.meals[ago(1)].length, s.runningPRs.length > 0]).toEqual([2, 1, 1, true]);
     expect(s.runs.every((r) => r.route.length > 3)).toBe(true);
   });
+  it('falls back to the old copy while the new one is unreadable', async () => {
+    disk.set('gofit_data', old());
+    await (await open()).get().flush();
+    disk.set('gofit/2/core', '{"isLog');
+    expect((await open()).get()).toMatchObject({ isLoggedIn: true, profile: { name: 'Sam' } });
+    expect(disk.has('gofit_data')).toBe(true);
+  });
   it('does not lose the old copy if the phone is full during the move', async () => {
     disk.set('gofit_data', old());
     stats.failWrites = true;
@@ -110,7 +117,10 @@ describe('when something goes wrong', () => {
     const s = (await open()).get();
     expect(s.isLoggedIn).toBe(true);
     expect(Object.keys(s.meals)).toEqual([TODAY]);
-    expect([...disk.keys()].some((k) => k.startsWith('gofit_broken_meals/2026-03'))).toBe(true);
+    const copies = () => [...disk.keys()].filter((k) => k.startsWith('gofit_broken_')).length;
+    expect(copies()).toBe(1);
+    await open();
+    expect(copies()).toBe(1);
   });
   it('tells you when the phone is full, and saves once there is room', async () => {
     const app = await open();

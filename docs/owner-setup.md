@@ -21,7 +21,7 @@ No app update is needed. Sign-in starts working a few minutes later.
 
 The app's "Check for updates" button reads this repository's latest release.
 
-1. Raise `version` and `android.versionCode` in `app.json`, and build with the release key.
+1. Raise `version` and `android.versionCode` in `app.json`, then run `scripts/build-apk.sh`. It builds, signs and checks the APK.
 2. On GitHub, open **Releases → Draft a new release**.
 3. Create a tag that matches the version, for example `v1.2.0`.
 4. Write what's new. This text is shown inside the app.

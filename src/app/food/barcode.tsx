@@ -1,12 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, NumberInput, Pressable } from '../../components/ui';
 import { lookupBarcode } from '../../lib/api/food';
-import { dayKey } from '../../lib/dates';
+import { dayFromLink } from '../../lib/dates';
 import { toast } from '../../lib/feedback';
 import { haptics } from '../../lib/haptics';
 import { useStore } from '../../lib/store';
@@ -20,7 +20,8 @@ const ERRORS = {
 
 export default function BarcodeScreen() {
   const insets = useSafeAreaInsets();
-  const { date } = useLocalSearchParams<{ date?: string }>();
+  const params = useLocalSearchParams<{ date?: string }>();
+  const date = dayFromLink(params.date);
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [barcode, setBarcode] = useState('');
@@ -54,7 +55,7 @@ export default function BarcodeScreen() {
 
   const add = (mealType: MealType) => {
     if (!food || !grams) return;
-    addMealEntry({ foodItem: food, servings: grams / 100, mealType, date: date || dayKey(), time: new Date().toISOString() });
+    addMealEntry({ foodItem: food, servings: grams / 100, mealType, date, time: new Date().toISOString() });
     toast(`${food.name} added to ${mealType}`);
     router.back();
   };

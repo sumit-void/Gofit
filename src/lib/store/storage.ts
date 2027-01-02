@@ -18,7 +18,7 @@ const ROUTE_PREFIX = 'gofit_route_';
 const BATCH = 50;
 
 const LISTS = ['runs', 'workouts'] as const;
-const DAYS = ['meals', 'waterEntries'] as const;
+const DAYS = ['meals', 'waterEntries', 'steps'] as const;
 type Grouped = (typeof LISTS)[number] | (typeof DAYS)[number];
 type Core = Omit<BackupData, Grouped>;
 
@@ -91,7 +91,7 @@ export async function writeData(data: BackupData): Promise<void> {
 
 /** Tells the writer that this state is what the disk holds. */
 function remember(data: Partial<BackupData>, names: string[]) {
-  const parts = split({ runs: [], workouts: [], meals: {}, waterEntries: {}, ...data } as unknown as BackupData);
+  const parts = split({ runs: [], workouts: [], meals: {}, waterEntries: {}, steps: {}, ...data } as unknown as BackupData);
   saved = new Map(names.map((n) => [n, parts.get(n)?.items ?? []]));
 }
 
@@ -101,8 +101,13 @@ async function readMany(keys: string[]): Promise<Record<string, string | null>> 
   return out;
 }
 
-/** Keeps a copy of something unreadable, so the next save can't destroy it. */
-const setAside = (name: string, raw: string) => AsyncStorage.setItem(`gofit_broken_${name}_${Date.now()}`, raw).catch(() => {});
+/** Moves something unreadable out of the way, so the next save can't destroy it. */
+async function setAside(key: string, raw: string) {
+  try {
+    await AsyncStorage.setItem(`gofit_broken_${key}_${Date.now()}`, raw);
+    await AsyncStorage.removeItem(key);
+  } catch { /* stays where it is, and is tried again next time */ }
+}
 
 /** Null on a new phone. Throws if the phone's storage can't be read at all. */
 export async function readData(): Promise<Partial<BackupData> | null> {
@@ -114,18 +119,21 @@ export async function readData(): Promise<Partial<BackupData> | null> {
   for (const name of names) {
     const text = raw[PREFIX + name];
     if (!text) continue;
-    try { parts.set(name, JSON.parse(text)); } catch { await setAside(name, text); }
+    try { parts.set(name, JSON.parse(text)); } catch { await setAside(PREFIX + name, text); }
   }
   const newestFirst = [...parts.keys()].sort().reverse();
   const values = (key: Grouped) => newestFirst.filter((n) => n.startsWith(`${key}/`)).map((n) => parts.get(n));
-  const data = { ...(parts.get(CORE) as Partial<Core> | undefined) } as Partial<BackupData>;
+  // If the core is damaged right after the move from 1.5, the old copy still has the profile and settings.
+  const core = parts.get(CORE) ?? await readLegacy().catch(() => null);
+  const data = { ...(core as Partial<Core> | null) } as Partial<BackupData>;
   data.runs = values('runs').flat() as RunSession[];
   data.workouts = values('workouts').flat() as BackupData['workouts'];
   data.meals = Object.assign({}, ...values('meals'));
   data.waterEntries = Object.assign({}, ...values('waterEntries'));
+  data.steps = Object.assign({}, ...values('steps'));
   remember(data, names.filter((n) => n !== CORE));
   // The new parts have now been read back once, so the old copy has done its job.
-  AsyncStorage.removeItem(LEGACY_KEY).catch(() => {});
+  if (parts.has(CORE)) AsyncStorage.removeItem(LEGACY_KEY).catch(() => {});
   return data;
 }
 
@@ -133,7 +141,7 @@ async function readLegacy(): Promise<Partial<BackupData> | null> {
   saved = new Map();
   const raw = await AsyncStorage.getItem(LEGACY_KEY);
   if (!raw) return null;
-  try { return JSON.parse(raw); } catch { await setAside('data', raw); return null; }
+  try { return JSON.parse(raw); } catch { await setAside(LEGACY_KEY, raw); return null; }
 }
 
 // Routes

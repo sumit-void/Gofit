@@ -1,3 +1,4 @@
+import { mealTotals } from './meals';
 import { dayKey, parseDay, shiftDay } from './dates';
 import { isFried, isPlant, Taste, TASTES, tastesOf } from './foodFacts';
 import { MealEntry, UserProfile } from './types';
@@ -26,7 +27,7 @@ const clock = (minute: number) => {
   return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 };
 
-export const dayKcal = (meals: MealEntry[] = []) => meals.reduce((s, m) => s + m.foodItem.calories * m.servings, 0);
+export const dayKcal = (meals: MealEntry[] = []) => mealTotals(meals).calories;
 
 /** How a day looks on the calendar. Within 10% of the target counts as on target. */
 export function dayLevel(meals: MealEntry[] | undefined, target: number): 'none' | 'under' | 'on' | 'over' {
@@ -58,7 +59,7 @@ export function buildPersona(meals: Record<string, MealEntry[]>, p: UserProfile,
   entries.forEach((e) => counts.set(e.foodItem.name, (counts.get(e.foodItem.name) ?? 0) + 1));
   const favourites = [...counts].map(([name, times]) => ({ name, times })).sort((a, b) => b.times - a.times).slice(0, 5);
 
-  const protein = (d: string) => meals[d].reduce((s, m) => s + m.foodItem.protein * m.servings, 0);
+  const protein = (d: string) => mealTotals(meals[d]).protein;
   const avgKcal = Math.round(mean(full.map((d) => dayKcal(meals[d]))));
   const avgProtein = Math.round(mean(full.map(protein)));
   const proteinDays = full.filter((d) => protein(d) >= p.proteinTarget * 0.9).length;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Pressable, Sheet } from '../ui';
 import { dayKey } from '../../lib/dates';
 import { toast } from '../../lib/feedback';

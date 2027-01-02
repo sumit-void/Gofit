@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated, KeyboardAvoidingView, Modal, PanResponder, Pressable as RNPressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from './Pressable';
 import { Toast } from './Toast';

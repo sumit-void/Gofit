@@ -5,6 +5,7 @@ const SNIPPET = `
 def gofitKeyFile = file("\${rootDir}/../credentials/keystore.properties")
 def gofitKey = new Properties()
 if (gofitKeyFile.exists()) { gofitKeyFile.withInputStream { gofitKey.load(it) } }
+else { logger.warn("GoFit: credentials/keystore.properties is missing, so this build uses the public debug key. Do not publish it.") }
 `;
 
 module.exports = (config) => withAppBuildGradle(config, (c) => {

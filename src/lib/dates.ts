@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns';
+import { addDays } from 'date-fns/addDays';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
+import { format } from 'date-fns/format';
+import { parseISO } from 'date-fns/parseISO';
+import { startOfWeek } from 'date-fns/startOfWeek';
 
 export const dayKey = (d: Date | number = new Date()) => format(d, 'yyyy-MM-dd');
 
@@ -33,4 +37,10 @@ export function useToday(): string {
     return () => { clearInterval(timer); sub.remove(); };
   }, []);
   return today;
+}
+
+/** A day passed in a link. Anything that isn't a real day up to today becomes today. */
+export function dayFromLink(day?: string): string {
+  const today = dayKey();
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day)) && day <= today ? day : today;
 }

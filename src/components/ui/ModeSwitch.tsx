@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable } from './Pressable';
 import { useStore } from '../../lib/store';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../lib/theme';

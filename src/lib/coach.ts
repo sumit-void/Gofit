@@ -1,4 +1,4 @@
-import { differenceInCalendarDays } from 'date-fns';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
 import { exercises } from '../data/exercises';
 import { calcBMI, calcBMR, calcTDEE, formatPace } from './calculators';
 import { parseDay, shiftDay, weekStartKey } from './dates';
